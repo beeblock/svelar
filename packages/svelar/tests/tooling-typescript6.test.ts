@@ -41,7 +41,7 @@ describe('TypeScript 6 core/scaffold baseline', () => {
     for (const validation of ['zod', 'valibot'] as const) {
       const manifest = JSON.parse(NewCommandTemplates.packageJson('probe', '0.8.0', validation));
       expect(manifest.devDependencies.typescript).toBe('^6.0.3');
-      expect(manifest.devDependencies['@types/node']).toBe('^22.20.5');
+      expect(manifest.devDependencies['@types/node']).toBe('^22.20.8');
       expect(manifest.dependencies.zod).toBe(validation === 'zod' ? '^4.6.7' : undefined);
     }
     expect(JSON.parse(NewCommandTemplates.tsConfig()).compilerOptions.types).toEqual(['$app/types', 'node', 'vite/client']);
@@ -50,7 +50,7 @@ describe('TypeScript 6 core/scaffold baseline', () => {
       expect(manifest.devDependencies.typescript).toBe('^6.0.3');
     }
     const core = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    expect(core.devDependencies['@types/node']).toBe('^22.20.5');
+    expect(core.devDependencies['@types/node']).toBe('^22.20.8');
     expect(core.devDependencies.tsup).toBe('^9.0.0');
     expect(core.engines.node).toBe('>=22.12.0');
     expect(core.peerDependencies['@sveltejs/kit']).toBe('^2.0.0 || ^3.0.0');

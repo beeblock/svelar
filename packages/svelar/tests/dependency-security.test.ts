@@ -20,7 +20,7 @@ describe('Dependency Security Compatibility', () => {
       exceljs: { unzipper: '^0.12.5', uuid: '^11.1.1' },
       'esbuild@>=0.27.3 <0.28.1': '^0.28.2',
     });
-    expect(manifest.devDependencies['@sveltejs/kit']).toBe('^3.4.0');
+    expect(manifest.devDependencies['@sveltejs/kit']).toBe('^3.5.3');
     const root = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
     expect(root.overrides['@sveltejs/kit']).toEqual({ 'cookie@^0.6.0': '^0.7.2' });
     expect(root.overrides['@sveltejs/kit@^2']).toBeUndefined();

@@ -193,10 +193,10 @@ export async function validateClients(path) {
   }
   const postgres = require('postgres'); const mysql = require('mysql2/promise'); const Redis = require('ioredis');
   const bull = require('bullmq'); const bullVersion = require('bullmq/package.json').version;
-  const [major, minor, patch] = bullVersion.split('.').map(Number);
-  if (typeof postgres !== 'function' || typeof mysql.createConnection !== 'function' || typeof Redis !== 'function' ||
-    typeof bull.Queue !== 'function' || major !== 5 || minor < 77 || minor === 77 && patch < 4) throw new Error('Native clients require postgres/mysql2/ioredis and BullMQ >=5.77.4 <6.');
   const rootRequire = createRequire(join(repository, 'package.json'));
+  const range = rootRequire('./packages/svelar/package.json').peerDependencies.bullmq;
+  if (typeof postgres !== 'function' || typeof mysql.createConnection !== 'function' || typeof Redis !== 'function' ||
+    typeof bull.Queue !== 'function' || !rootRequire('semver').satisfies(bullVersion, range)) throw new Error(`Native clients require postgres/mysql2/ioredis and BullMQ ${range}.`);
   try {
     await vitestExecutable();
     if (typeof rootRequire('meilisearch').Meilisearch !== 'function') throw new Error('Unsupported Meilisearch constructor');
@@ -294,7 +294,7 @@ async function startService(role, image, port, variables, command, state, env, s
   return published;
 }
 
-async function waitForServices(ports, clients, seconds, signal) {
+async function waitForServices(ports, clients, seconds, signal, state) {
   const deadline = Date.now() + seconds * 1000;
   for (const role of ['redis', 'postgres', 'mysql']) {
     let last;
@@ -311,7 +311,10 @@ async function waitForServices(ports, clients, seconds, signal) {
           try { await sql.unsafe('SELECT 1'); await sql.unsafe('CREATE DATABASE schema_proof'); }
           finally { await sql.end({ timeout: 1 }); }
         } else {
-          const connection = await clients.mysql.createConnection({ host: '127.0.0.1', port: ports.mysql, user: 'root', password: 'queue-proof', database: 'queue_proof', connectTimeout: 1500 });
+          // Read the fixture key over the trusted Docker channel, not the unauthenticated SQL socket.
+          const { stdout: serverPublicKey } = await runCommand(state.binary,
+            ['exec', `svelar-runtime-${state.runId}-mysql`, 'cat', '/var/lib/mysql/public_key.pem'], { signal });
+          const connection = await clients.mysql.createConnection({ host: '127.0.0.1', port: ports.mysql, user: 'root', password: 'queue-proof', database: 'queue_proof', connectTimeout: 1500, serverPublicKey });
           try { await connection.query({ sql: 'SELECT 1', timeout: 1500 }); } finally { connection.destroy(); }
         }
         break;
@@ -352,7 +355,7 @@ export async function certifyRuntime(options, { signal } = {}) {
       ['MYSQL_ROOT_PASSWORD=queue-proof', 'MYSQL_ROOT_HOST=%', 'MYSQL_DATABASE=queue_proof'], [], state, environment, signal);
     manifest.ports = ports;
     await writeEvidence(reportDirectory, 'manifest.json', manifest);
-    await waitForServices(ports, clients, options.startupTimeout, signal);
+    await waitForServices(ports, clients, options.startupTimeout, signal, state);
     const env = nativeEnvironment(environment, options.clients, ports);
     const cwd = join(repository, 'packages/svelar');
     const vitest = await vitestExecutable();

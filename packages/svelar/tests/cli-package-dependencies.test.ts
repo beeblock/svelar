@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { NewCommandTemplates } from '../src/cli/commands/NewCommandTemplates.js';
+import { supportsNativeDeduplication } from '../src/queue/BullMQCompatibility.js';
 
 const semver = createRequire(import.meta.url)('semver') as {
   validRange(value: string): string | null;
@@ -37,16 +38,16 @@ function minimum(range: string): string {
   return value.version;
 }
 
-// Registry release contracts checked on 2026-11-22; tests stay offline and reproducible.
+// Registry release contracts; tests stay offline and reproducible.
 // https://registry.npmjs.org/<name>/<version>
 const releaseContracts = [
-  { name: '@sveltejs/kit', version: '3.4.0', peers: { vite: '^8.0.12', svelte: '^5.57.1', typescript: '^6.0.0', '@sveltejs/vite-plugin-svelte': '^7.0.0' }, node: '>=22.17' },
+  { name: '@sveltejs/kit', version: '3.5.3', peers: { vite: '^8.0.12', svelte: '^5.57.1', typescript: '^6.0.0 || ^7.1.0', '@sveltejs/vite-plugin-svelte': '^7.0.0' }, node: '>=22.17' },
   { name: '@sveltejs/adapter-node', version: '6.0.5', peers: { '@sveltejs/kit': '^3.0.0-next.0' } },
   { name: '@sveltejs/vite-plugin-svelte', version: '7.3.1', peers: { vite: '^8.0.0-beta.7 || ^8.0.0', svelte: '^5.46.4' }, node: '^20.19 || ^22.12 || >=24' },
-  { name: 'vite', version: '8.3.4', peers: { '@types/node': '^20.19.0 || >=22.12.0' }, node: '^20.19.0 || >=22.12.0' },
+  { name: 'vite', version: '8.4.4', peers: { '@types/node': '^20.19.0 || >=22.12.0' }, node: '^20.19.0 || >=22.12.0' },
   { name: '@tailwindcss/vite', version: '4.3.3', peers: { vite: '^5.2.0 || ^6 || ^7 || ^8' } },
-  { name: 'vitest', version: '5.1.1', peers: { vite: '^6.4.0 || ^7.0.0 || ^8.0.0', '@vitest/coverage-v8': '5.1.1', '@types/node': '^22.0.0 || >=24.0.0' }, node: '^22.12.0 || ^24.0.0 || >=26.0.0' },
-  { name: '@vitest/coverage-v8', version: '5.1.1', peers: { vitest: '5.1.1' } },
+  { name: 'vitest', version: '5.1.2', peers: { vite: '^6.4.0 || ^7.0.0 || ^8.0.0', '@vitest/coverage-v8': '5.1.2', '@types/node': '^22.0.0 || >=24.0.0' }, node: '^22.12.0 || ^24.0.0 || >=26.0.0' },
+  { name: '@vitest/coverage-v8', version: '5.1.2', peers: { vitest: '5.1.2' } },
   { name: 'svelte-check', version: '4.7.6', peers: { svelte: '^4.0.0 || ^5.0.0-next.0', typescript: '^5.0.0 || ^6.0.0' }, node: '>=18.0.0' },
   { name: 'formsnap', version: '2.1.0', peers: { svelte: '^5.0.0', 'sveltekit-superforms': '^2.19.0 || ^3.0.0' }, node: '>=18' },
   { name: 'bits-ui', version: '2.19.5', peers: { svelte: '^5.33.0', '@internationalized/date': '^3.8.1' }, node: '>=20' },
@@ -54,6 +55,19 @@ const releaseContracts = [
 ] as const;
 
 describe('Generated app dependency compatibility', () => {
+  it('keeps the BullMQ runtime guard aligned with supported peers and scaffolds patched v6', () => {
+    const range = core.peerDependencies.bullmq;
+    expect(range).toBe('^5.77.4 || ^6.9.0');
+    for (const version of ['4.19.0', '5.77.3', '5.77.4', '5.81.6', '6.0.0', '6.8.9', '6.9.0', '6.10.1', '6.10.1-rc.0', '7.0.0', 'invalid']) {
+      expect(supportsNativeDeduplication(version), version).toBe(semver.satisfies(version, range));
+    }
+    for (const provider of ['zod', 'valibot'] as const) {
+      const app = manifest(provider);
+      expect(minimum(app.dependencies.bullmq)).toBe('6.9.0');
+      expect(app.dependencies.meilisearch).toBe(core.devDependencies.meilisearch);
+    }
+  });
+
   it.each(releaseContracts)('satisfies the selected $name release contracts at declared minimum versions', (release) => {
     const app = manifest();
     const dependencies = { ...app.dependencies, ...app.devDependencies };
@@ -97,8 +111,9 @@ describe('Generated app dependency compatibility', () => {
     for (const name of ['valibot', 'vitest', 'sveltekit-superforms', '@vitest/coverage-v8']) {
       expect(semver.satisfies(minimum(dependencies[name]), core.devDependencies[name])).toBe(true);
     }
-    expect(app.devDependencies.svelte).toBe('^5.59.1');
+    expect(app.devDependencies.svelte).toBe('^5.62.0');
     expect(app.dependencies['better-sqlite3']).toBe('^13.2.0');
+    expect(app.dependencies.mysql2).toBe('^3.27.0');
     expect(app.devDependencies.tailwindcss).toBe(app.devDependencies['@tailwindcss/vite']);
   });
 
@@ -108,14 +123,14 @@ describe('Generated app dependency compatibility', () => {
     for (const [name, range] of Object.entries(core.peerDependencies) as [string, string][]) {
       if (dependencies[name]) expect(semver.satisfies(minimum(dependencies[name]), range), name).toBe(true);
     }
-    expect(semver.satisfies(minimum(app.dependencies.valibot), '^1.5.0')).toBe(true);
+    expect(semver.satisfies(minimum(app.dependencies.valibot), '^1.6.0')).toBe(true);
     expect(Boolean(app.dependencies.zod)).toBe(validation === 'zod');
   });
 
   it('does not float into incompatible latest-tag major lines', () => {
     const app = manifest();
     const dependencies = { ...app.dependencies, ...app.devDependencies };
-    for (const [name, incompatible] of [['@sveltejs/kit', '>=4'], ['@sveltejs/adapter-node', '>=7'], ['bullmq', '>=6'], ['ioredis', '>=6'], ['sveltekit-superforms', '>=4'], ['formsnap', '>=3'], ['vitest', '>=6'], ['@vitest/coverage-v8', '>=6'], ['svelte', '>=6'], ['better-sqlite3', '>=14'], ['typescript', '>=7']]) {
+    for (const [name, incompatible] of [['@sveltejs/kit', '>=4'], ['@sveltejs/adapter-node', '>=7'], ['bullmq', '>=7'], ['ioredis', '>=6'], ['sveltekit-superforms', '>=4'], ['formsnap', '>=3'], ['vitest', '>=6'], ['@vitest/coverage-v8', '>=6'], ['svelte', '>=6'], ['better-sqlite3', '>=14'], ['typescript', '>=7']]) {
       expect(semver.intersects(dependencies[name], incompatible), name).toBe(false);
     }
     for (const [name, range] of Object.entries(dependencies)) {
@@ -314,6 +329,9 @@ describe('Generated app strict installation (opt-in registry integration)', () =
       const audit = JSON.parse(stdout);
       expect(audit.metadata.vulnerabilities.high).toBe(0);
       expect(audit.metadata.vulnerabilities.critical).toBe(0);
+      for (const name of ['bullmq', 'cron-parser', 'semver']) {
+        expect(audit.vulnerabilities[name], name).toBeUndefined();
+      }
       const { stdout: runtime } = await exec(node, ['--input-type=module', '-e', `
         import { createRequire } from 'node:module';
         import assert from 'node:assert/strict';

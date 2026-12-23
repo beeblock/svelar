@@ -48,8 +48,8 @@ export class NewCommandTemplates {
 
 	static packageJson(name: string, svelarVersion: string, validation: ValidationProvider = 'zod'): string {
 		const validationDependencies = validation === 'valibot'
-			? { valibot: "^1.5.0" }
-			: { zod: "^4.6.7", valibot: "^1.5.0" };
+			? { valibot: "^1.6.0" }
+			: { zod: "^4.6.7", valibot: "^1.6.0" };
 		const uiDependencies = {
 			"@internationalized/date": "^3.12.4",
 			"bits-ui": "^2.19.5",
@@ -100,18 +100,18 @@ export class NewCommandTemplates {
 					},
 					devDependencies: {
 						"@sveltejs/adapter-node": "^6.0.5",
-						"@sveltejs/kit": "^3.4.0",
+						"@sveltejs/kit": "^3.5.3",
 						"@sveltejs/vite-plugin-svelte": "^7.3.1",
 						"@tailwindcss/vite": "^4.3.3",
 						"@lucide/svelte": "^1.56.0",
-						svelte: "^5.59.1",
+						svelte: "^5.62.0",
 						"svelte-check": "^4.7.6",
 						tailwindcss: "^4.3.3",
 						typescript: "^6.0.3",
-						"@types/node": "^22.20.5",
-						vite: "^8.3.4",
-						vitest: "^5.1.1",
-						"@vitest/coverage-v8": "^5.1.1",
+						"@types/node": "^22.20.8",
+						vite: "^8.4.4",
+						vitest: "^5.1.2",
+						"@vitest/coverage-v8": "^5.1.2",
 						"@playwright/test": "^1.64.0",
 					},
 					dependencies: {
@@ -119,11 +119,11 @@ export class NewCommandTemplates {
 						"@aws-sdk/client-s3": "^3.1150.0",
 						"@aws-sdk/s3-request-presigner": "^3.1150.0",
 						"better-sqlite3": "^13.2.0",
-						bullmq: "^5.81.5",
+						bullmq: "^6.9.0",
 						"drizzle-orm": "^0.45.4",
 						ioredis: "^5.11.1",
-						meilisearch: "^0.63.0",
-						mysql2: "^3.24.6",
+						meilisearch: "^0.64.2",
+						mysql2: "^3.27.0",
 						postgres: "^3.4.9",
 						"@beeblock/svelar": `^${svelarVersion}`,
 						clsx: "^2.1.1",
@@ -774,6 +774,7 @@ Connection.configure({
       database: config.get('database.connections.mysql.database', process.env.DB_NAME ?? 'svelar_db'),
       user: config.get('database.connections.mysql.user', process.env.DB_USER ?? 'root'),
       password: config.get('database.connections.mysql.password', process.env.DB_PASSWORD ?? ''),
+      serverPublicKey: config.get('database.connections.mysql.serverPublicKey', process.env.DB_MYSQL_SERVER_PUBLIC_KEY),
     },
   },
 });
@@ -1190,6 +1191,7 @@ DB_PATH=database.db
 # DB_NAME=svelar_db
 # DB_USER=root
 # DB_PASSWORD=secret
+# DB_MYSQL_SERVER_PUBLIC_KEY=  # Optional trusted PEM for MySQL authentication
 # DB_ROOT_PASSWORD: Root password for MySQL container (Docker only).
 # DB_ROOT_PASSWORD=rootsecret
 

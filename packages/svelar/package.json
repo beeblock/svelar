@@ -287,7 +287,7 @@
 		"node": ">=22.12.0"
 	},
 	"dependencies": {
-		"cron-parser": "^5.10.6",
+		"cron-parser": "^5.10.7",
 		"date-fns": "^4.4.0",
 		"drizzle-orm": "^0.45.4",
 		"jiti": "^2.7.0",
@@ -296,19 +296,19 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@types/node": "^22.20.5",
+		"@types/node": "^22.20.8",
 		"@types/pdfkit": "^0.17.7",
 		"@types/proper-lockfile": "^4.1.4",
-		"@vitest/coverage-v8": "^5.1.1",
+		"@vitest/coverage-v8": "^5.1.2",
 		"better-sqlite3": "^13.2.0",
 		"exceljs": "^4.4.0",
-		"marked": "^18.2.1",
-		"meilisearch": "^0.63.0",
+		"marked": "^18.4.2",
+		"meilisearch": "^0.64.2",
 		"sveltekit-superforms": "^3.1.0",
 		"tsup": "^9.0.0",
 		"typescript": "^6.0.3",
-		"valibot": "^1.5.0",
-		"vitest": "^5.1.1"
+		"valibot": "^1.6.0",
+		"vitest": "^5.1.2"
 	},
 	"peerDependencies": {
 		"@aws-sdk/client-s3": ">=3.0.0",
@@ -317,10 +317,10 @@
 		"argon2": "*",
 		"bcrypt": "*",
 		"better-sqlite3": "*",
-		"bullmq": "^5.77.4",
+		"bullmq": "^5.77.4 || ^6.9.0",
 		"exceljs": ">=4.4.0",
 		"ioredis": "^5.0.0",
-		"meilisearch": "^0.62.0 || ^0.63.0",
+		"meilisearch": "^0.62.0 || ^0.63.0 || ^0.64.2",
 		"mysql2": "*",
 		"nodemailer": ">=6.0.0",
 		"pdfkit": ">=0.18.0",

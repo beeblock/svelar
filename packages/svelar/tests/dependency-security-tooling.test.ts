@@ -30,7 +30,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('Security dependency graph', () => {
   it('owns QA tools at the root so scoped npm overrides survive workspace resolution', () => {
     const pkg = manifest(join(root, 'package.json'));
-    expect(pkg.devDependencies).toMatchObject({ '@vscode/vsce': '^4.1.1', exceljs: '^4.4.0', vite: '^8.3.4', typescript: '^6.0.3' });
+    expect(pkg.devDependencies).toMatchObject({ '@vscode/vsce': '^4.1.1', exceljs: '^4.4.0', vite: '^8.4.4', typescript: '^6.0.3' });
     expect(pkg.dependencies).toBeUndefined();
     expect(pkg.overrides['@vscode/vsce']).toEqual({ minimatch: '^11.0.1' });
     expect(pkg.overrides.exceljs).toEqual({ unzipper: '^0.12.5', uuid: '^11.1.1' });
@@ -44,7 +44,7 @@ describe('Security dependency graph', () => {
     for (const version of ['22.18.0', '24.11.0', '26.0.0']) expect(semver.satisfies(version, pkg.engines.node)).toBe(true);
     for (const version of ['22.17.0', '23.11.0', '24.10.0', '25.0.0']) expect(semver.satisfies(version, pkg.engines.node)).toBe(false);
     const core = manifest(join(root, 'packages/svelar/package.json'));
-    expect(core.devDependencies['@types/node']).toBe('^22.20.5');
+    expect(core.devDependencies['@types/node']).toBe('^22.20.8');
     expect(core.devDependencies.typescript).toBe('^6.0.3');
     expect(core.engines.node).toBe('>=22.12.0');
   });
