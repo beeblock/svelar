@@ -157,6 +157,8 @@ DB_PATH=database.db
 # PUSHER_PORT=6001
 ```
 
+**MySQL authentication:** With the development candidate and `mysql2` 3.27, if a connection reports `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, supply the server's trusted public key in PEM format through `DB_MYSQL_SERVER_PUBLIC_KEY`. Obtain it from the database administrator, not from the failing connection. In existing apps, add `serverPublicKey: process.env.DB_MYSQL_SERVER_PUBLIC_KEY` to the MySQL connection configuration after upgrading core. This authenticates the password exchange; it does not encrypt the entire connection. The URL cannot provide the key or enable automatic key retrieval.
+
 ## Step 2: Create Your First Model & Migration
 
 ```bash
@@ -280,11 +282,11 @@ npm run dev:scheduler
 
 Updating the npm package replaces its installed files, not your application source. Commit or back up your app and database first, inspect the target package's peer dependencies, and update incompatible runtime SDKs in the same install. Do not use `--force` or `--legacy-peer-deps` to hide a conflict.
 
-For the current development candidate, core accepts Meilisearch `^0.62.0 || ^0.63.0`, and new apps select `^0.63.0`; the old `^0.44.0` range cannot satisfy that peer contract. Check the actual target release before installing:
+The development candidate adds Meilisearch `^0.64.2` alongside `^0.62.0 || ^0.63.0`, and BullMQ `^6.9.0` alongside `^5.77.4`. New apps use the newer lines. Core 0.8.1 does not accept those newer peers. Check your target release before installing and review the [Redis queue migration](./11-queue-jobs.md) before changing BullMQ major versions:
 
 ```bash
-npm view @beeblock/svelar@<target-version> peerDependencies --json
-npm install @beeblock/svelar@<target-version> meilisearch@^0.63.0
+npm view @beeblock/svelar@latest peerDependencies --json
+npm install @beeblock/svelar@latest 'meilisearch@^0.63.0'
 npx svelar update --dry-run
 ```
 

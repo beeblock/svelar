@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- New apps use mysql2 3.27 and support a trusted authentication key via `DB_MYSQL_SERVER_PUBLIC_KEY`. Existing apps can set `serverPublicKey` in the MySQL connection configuration.
+- New apps use BullMQ 6.9 or later in the 6.x line, removing the old queue dependency chain flagged by npm audit. Core still supports BullMQ 5 from 5.77.4. Migrate legacy BullMQ repeatable jobs before changing major versions.
+- Added Meilisearch SDK 0.64.2 support alongside 0.62 and 0.63. Updated SvelteKit, Svelte, Vite, Vitest, Valibot, cron-parser, Node 22 types and test tooling.
+
 ## [0.8.1] - 2026-12-23
 
 Existing apps can update core without migrating to SvelteKit 3. New apps target Kit 3. For an existing project, review `npx svelar update --migrate-sveltekit3 --dry-run` before opting in.
