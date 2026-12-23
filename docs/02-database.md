@@ -56,6 +56,8 @@ PgBouncer transaction pooling can use protocol-level prepared statements with Pg
 
 PostgreSQL `whereIn` uses one array parameter for nonempty lists. The driver leaves array element type inference to PostgreSQL, including UUID, boolean, bigint and timestamp columns; other database drivers keep their native `IN` placeholders.
 
+The maintainer's [prepared PgBouncer certification](./47-release-certification.md#prepared-statements-through-pgbouncer) tests `prepare: true` through a real transaction pool, including forced backend reassignment on the same client, ORM array queries, concurrent connections and rollback/savepoints. This is separate from the existing `prepare: false` pool smoke test. Prepared statements allow reuse; PostgreSQL still decides whether an execution needs a custom or generic plan, so preparation does not promise zero planning or a fixed application-wide speedup.
+
 ## Migrations
 
 Migrations are version-controlled database schema changes. Each migration is a file that defines `up()` and `down()` methods.

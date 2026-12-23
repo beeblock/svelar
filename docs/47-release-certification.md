@@ -4,6 +4,28 @@ This is contributor documentation for maintainers preparing Svelar releases. App
 
 Svelar should not be published from ordinary unit tests alone. The release gate must prove that the package works as a framework in a real generated app.
 
+## Automatic Core Publication
+
+A push to `main` in `beeblock/svelar` that **increases the stable core version** requests a public npm release. The workflow compares `packages/svelar/package.json` before and after the entire push. No version change means checks only. PRs, manual dispatch, tags, the private monorepo version and plugin changes cannot trigger publication.
+
+One-time setup for maintainers:
+
+1. In GitHub Settings > Environments, create `npm`. Limit deployment to the selected **branch** `main`, not tags. Leave required reviewers off for automatic publication. Protect `main` and review changes to the release workflow.
+2. In the npm settings for `@beeblock/svelar`, add a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/): owner `beeblock`, repository `svelar`, workflow filename `core-checks.yml`, environment `npm`. Enable direct `npm publish`; staging alone does not publish. No `NPM_TOKEN` secret is needed.
+
+Prepare the release on a branch from the complete maintainer workspace. For example, from the repository root:
+
+```bash
+npm version patch --workspace=packages/svelar --no-git-tag-version
+git diff -- packages/svelar/package.json package-lock.json
+```
+
+Review the lockfile and release notes, run the full certification below, then commit the core manifest and root lockfile together and merge into `main`. For a minor or major, check plugin peer ranges first: `^0.8.0` excludes `0.9.0`. Do not force peer resolution.
+
+Core Checks requires both Node jobs, including tests and security audit. A version change also triggers a clean build, archive and CLI checks, and an npm dry run. These CI steps do **not** run the full local Docker/browser certification. Only the final job has OIDC permission; it verifies the archive checksum, publishes that same archive without re-running scripts, then verifies npm integrity. It never publishes plugins or creates a version commit.
+
+If publication fails, inspect **Actions > Core Checks** and compare the npm version and integrity with the artifact before retrying. For authentication failures, fix the trusted publisher and re-run the failed job on the original push. A new push without a version change does not retry a release.
+
 ## Commands
 
 Run the inventory without executing checks:
@@ -43,6 +65,7 @@ On shared development hosts, core and generated-app suites use one Vitest worker
 - Meilisearch indexing and search smoke checks with Docker-managed random ports
 - S3-compatible storage smoke checks with Docker-managed random ports
 - PostgreSQL through PgBouncer plus `pg_stat_statements` smoke checks with Docker-managed random ports
+- prepared statements through a transaction pool, including forced backend reassignment on the same installed client
 - generated DDD app certification tests, including local provider mocks for Postmark, Resend, and Mailtrap mail transports
 - SQLite, PostgreSQL, and MySQL smoke checks with Docker-managed random ports
 - production `adapter-node` browser smoke across the database matrix
@@ -76,6 +99,22 @@ Because generated certification tests refresh and mutate the database, the smoke
 The documentation site's search keeps inline API names/CLI identifiers searchable, derives sections from the shared document registry, and refreshes its index within 30 seconds of documentation changes. Concurrent searches share one index build.
 
 The existing external-service gates are wired into the certification suite. Provider mail tests use local HTTP mocks so the release gate can verify payload shape, headers, error handling, and generated app wiring without sending real email.
+
+## Prepared Statements Through PgBouncer
+
+Keep the existing `prepare: false` smoke coverage. The additional mandatory `pgbouncer-prepared` phase in `npm run certify` uses an already generated, isolated app with a physical installation of the exact selected archive. It also runs in `--fast` mode; the full default plan has 25 phases, or 27 with both optional million-record and operator-type gates. It starts owned PostgreSQL and PgBouncer containers on a random loopback port, enables transaction pooling with two backends and `max_prepared_statements=200`, and removes only its labelled resources. It does not need a production app copy, modify the selected app, install dependencies or rebuild/repack core.
+
+```bash
+npm run certify:pgbouncer-prepared -- \
+  --app-dir=/absolute/path/to/isolated-app \
+  --tarball=/absolute/path/to/selected-core.tgz \
+  --expected-sha256=<exact-archive-sha256> \
+  --report-dir=/absolute/path/to/persistent-reports
+```
+
+All eight checks are required: actual pool settings; an unprepared named-connection control; prepared raw/ORM statement reuse; forced PostgreSQL backend reassignment without replacing the PgBouncer client; UUID/empty/NULL/hostile array bindings; nested savepoint and outer rollback semantics; concurrent named-connection isolation; and actual PgBouncer Parse/Bind counters plus `pg_stat_statements`. The switch assertion requires the target statement to be absent on the new backend before execution, then prepared there by PgBouncer without a new client Parse. SQL diagnostics and backend-control transactions are test infrastructure; application records use a Model and a focused Migration.
+
+`report.json`, `proof.log` and `timeline.md` retain the selected archive SHA/SRI, physical package-file verification, actual server versions, backend/client identities, counters and cleanup outcome. No skipped checks are accepted. PostgreSQL may still choose custom plans; this is correctness/reuse evidence, not a request-throughput benchmark or proof for every pool topology. The helper regressions run with `node --test --test-concurrency=1 scripts/pgbouncer-prepared-certification.test.mjs`.
 
 ## Evolution Acceptance Scope
 
@@ -264,7 +303,9 @@ The complete integrated run, fresh CI, final core Node 22.12 floor and final app
 
 All SVE-001 through SVE-022 rows remain **Final gate pending**. The earlier npm E401 is historical authentication context, not a blocker to technical test readiness or ledger acceptance. No parent/agent login is required now: the user has chosen to publish manually later. Release notes remain **Unreleased** until the user supplies a verified publication receipt.
 
-### Publication After Final Approval
+### Historical Manual Publication Plan
+
+The following procedure records the earlier core/Datatable candidate plan only. It is superseded for new core releases by [Automatic Core Publication](#automatic-core-publication). Do not re-publish historical versions.
 
 **Manual publication only.** The user will publish later; agents must not run npm login/publish, change registry tags or create a GitHub Release. Normal hardening commits and pushes do not authorize publication. Authentication is a prerequisite only for the user's later manual upload, not for technical acceptance.
 

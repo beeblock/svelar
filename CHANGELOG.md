@@ -10,6 +10,7 @@ Development changes for the next release. These notes describe implementation ch
 
 ### Added
 
+- Mandatory installed-package PgBouncer prepared-statement certification covers transaction pooling, actual statement reuse across a forced backend switch, concurrent named connections and rollback/savepoints; the existing unprepared pool smoke remains separate.
 - Reviewed, opt-in SvelteKit 3 migration planning with exact file backups and an app-specific Markdown checklist for developers and AI agents; updating a package does not authorize replacing an app's custom configuration.
 - Controller `serializeJson()` override and `getJsonResponseBody()` support response redaction/inspection without consuming or reconstructing response streams.
 - Bounded `log:prune` command and generated retention task, configurable log processors and viewer-only output, bulk viewer inserts and opt-in idempotency keys with an additive migration.

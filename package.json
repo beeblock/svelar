@@ -45,6 +45,7 @@
     "certify:fast": "node scripts/certify-release.mjs --fast",
     "certify:inventory": "node scripts/certify-release.mjs --inventory",
     "certify:runtime": "node scripts/runtime-certification.mjs --clients=../svelar-testing-area/apps/svelar-smoke-ddd/package.json",
+    "certify:pgbouncer-prepared": "node scripts/pgbouncer-prepared-certification.mjs",
     "security:audit": "node scripts/security-audit.mjs --min-severity=high",
     "security:audit:all": "npm audit --workspaces"
   },

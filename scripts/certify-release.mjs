@@ -38,6 +38,7 @@ export const featureGates = [
 	['PDFKit/Gotenberg PDF generation', 'npm run smoke:pdf'],
 	['Meilisearch indexing and search', 'npm run smoke:search'],
 	['PgBouncer and pg_stat_statements', 'npm run smoke:pgbouncer'],
+	['Prepared statements through transaction pooling, forced backend switching and rollback', 'pgbouncer-prepared-certification.mjs using the selected installed archive'],
 	['S3-compatible storage', 'npm run smoke:s3'],
 	['Auth, gates, and recovery tokens', 'packages/svelar/tests/auth*.test.ts + browser smoke'],
 	['Auth presentation, eligibility and six-form desktop/mobile browser workflows', 'auth-ui-certification.mjs --phase full on fresh DDD Zod AND Valibot before service phases'],
@@ -149,7 +150,8 @@ export function certificationPlan(options, artifact, reportDirectory, applicatio
 			join(scriptDir, 'operational-browser-fixtures.test.mjs'),
 			join(scriptDir, 'scheduler-installed-process-certification.test.mjs'),
 			join(scriptDir, 'generated-deployment-certification.test.mjs'),
-			join(scriptDir, 'installed-queue-process-certification.test.mjs')] },
+			join(scriptDir, 'installed-queue-process-certification.test.mjs'),
+			join(scriptDir, 'pgbouncer-prepared-certification.test.mjs')] },
 	];
 	if (!options.fast) gates.push(
 		node('auth-ui-zod', 'auth-ui-certification.mjs', ['--app-dir', client, '--phase', 'full', '--port', '5897', '--report-dir', join(reportDirectory, 'auth-ui-zod')], 'artifact', { client }),
@@ -174,6 +176,9 @@ export function certificationPlan(options, artifact, reportDirectory, applicatio
 		node('installed-queue-processes', 'installed-queue-process-certification.mjs', ['--app-dir', client,
 			'--tarball', artifact.tarballPath, '--expected-sha256', artifact.sha256,
 			'--report-dir', join(reportDirectory, 'installed-queue-processes')], 'artifact', { client }),
+		node('pgbouncer-prepared', 'pgbouncer-prepared-certification.mjs', [`--app-dir=${client}`,
+			`--tarball=${artifact.tarballPath}`, `--expected-sha256=${artifact.sha256}`,
+			`--report-dir=${join(reportDirectory, 'pgbouncer-prepared')}`], 'artifact', { client }),
 		node('native-source-runtime', 'runtime-certification.mjs', [`--clients=${join(client, 'package.json')}`, `--report-dir=${join(reportDirectory, 'native-source-runtime')}`], 'source', { client }),
 	);
 	if (options.million) gates.push({ id: 'million-search', scope: 'source', files: ['search-large-keyset.test.ts'], env: { SVELAR_TEST_SEARCH_MILLION: '1', SVELAR_TEST_SEARCH_LARGE_EVIDENCE_DIR: join(reportDirectory, 'million-search') } });
