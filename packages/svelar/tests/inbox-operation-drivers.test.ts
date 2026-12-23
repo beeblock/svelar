@@ -93,7 +93,10 @@ describe.skipIf(!native)('Native PostgreSQL/MySQL inbox and operation driver pro
       while (Date.now() < deadline) {
         try {
           if (driver === 'postgres') await docker(['exec', name, 'pg_isready', '-h127.0.0.1', '-U', 'svelar_native', '-d', 'inbox_operation_proof']);
-          else await docker(['exec', name, 'mysqladmin', 'ping', '-h127.0.0.1', '-uroot', '-p' + password]);
+          else {
+            await docker(['exec', name, 'mysqladmin', 'ping', '-h127.0.0.1', '-uroot', '-p' + password]);
+            configurations.get(driver).serverPublicKey = (await docker(['exec', name, 'cat', '/var/lib/mysql/public_key.pem'])).stdout;
+          }
           ready = true;
           break;
         } catch (error) {

@@ -65,7 +65,14 @@ describe('Invitation independently bundled Node ESM driver proofs', () => {
       expect(actualPort).toBeGreaterThan(1024); expect(actualPort).not.toBe(port);
       configs.set(driver, { driver, host: '127.0.0.1', port: actualPort, database: 'invitation_proof', user: 'proof', password, prepare: false });
       const deadline = Date.now() + 90_000; let ready = false;
-      while (Date.now() < deadline) { try { await execute(driver, 'ping'); ready = true; break; } catch { await new Promise((resolve) => setTimeout(resolve, 250)); } }
+      while (Date.now() < deadline) {
+        try {
+          if (driver === 'mysql') configs.get(driver)!.serverPublicKey ??= (await docker(['exec', name, 'cat', '/var/lib/mysql/public_key.pem'])).stdout;
+          await execute(driver, 'ping');
+          ready = true;
+          break;
+        } catch { await new Promise((resolve) => setTimeout(resolve, 250)); }
+      }
       if (!ready) throw new Error('Native invitation driver did not start: ' + driver);
       if (evidence) { await mkdir(evidence, { recursive: true }); const inspection = await docker(['inspect', '--format', '{{json .Config.Image}} {{json .Image}} {{json .NetworkSettings.Ports}}', name]); await writeFile(join(evidence, driver + '-container.txt'), inspection.stdout); }
     }

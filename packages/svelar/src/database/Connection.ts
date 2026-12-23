@@ -47,6 +47,8 @@ export interface DatabaseConfig {
   connectionLimit?: number;
   /** MySQL date conversion timezone: local, Z, or a signed HH:MM offset. */
   timezone?: string;
+  /** Trusted MySQL authentication public key (PEM), supplied separately from the URL. */
+  serverPublicKey?: string;
   /** Enable debug/query logging */
   debug?: boolean;
   /** Opt in to PostgreSQL prepared queries. PgBouncer transaction pools require protocol-level prepared statement support. */
@@ -605,7 +607,7 @@ class ConnectionManager {
       } catch { throw new TypeError('Invalid MySQL connection URL or query options.'); }
     } else Object.assign(options, { host: 'localhost', port: 3306 });
     // mysql2's uri merge replaces falsy credentials; merge defined fields ourselves instead.
-    for (const key of ['host', 'port', 'database', 'user', 'password', 'connectionLimit', 'timezone'] as const) {
+    for (const key of ['host', 'port', 'database', 'user', 'password', 'connectionLimit', 'timezone', 'serverPublicKey'] as const) {
       if (config[key] !== undefined) options[key] = config[key];
     }
     if (options.connectionLimit !== undefined && (typeof options.connectionLimit !== 'number' || !Number.isSafeInteger(options.connectionLimit)

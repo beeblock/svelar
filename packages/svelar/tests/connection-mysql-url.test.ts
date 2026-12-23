@@ -63,6 +63,12 @@ describe('MySQL structured connection URL', () => {
     expect(pool.options).not.toHaveProperty('port');
   });
 
+  it('passes an explicit trusted MySQL public key without enabling network key retrieval', async () => {
+    const pool = await open({ url: 'mysql://db/app', serverPublicKey: 'trusted-pem' });
+    expect(pool.options.serverPublicKey).toBe('trusted-pem');
+    expect(pool.options).not.toHaveProperty('allowPublicKeyRetrieval');
+  });
+
   it('retains no-URL host/port defaults without inventing database/user/password', async () => {
     expect((await open({})).options).toEqual({ host: 'localhost', port: 3306 });
   });
@@ -98,6 +104,7 @@ describe('MySQL structured connection URL', () => {
     'idleTimeout=3600001', 'timezone=%22%2B24%3A00%22', 'timezone=Z%0Asecret', 'timezone=%7B%7D',
     '__proto__=%7B%22polluted%22%3Atrue%7D', 'constructor=secret', 'prototype=secret', 'uri=secret', 'unknown=secret',
     'host=foreign', 'port=3307', 'user=foreign', 'password=foreign', 'database=foreign', 'ssl=%7B%7D',
+    'serverPublicKey=foreign', 'allowPublicKeyRetrieval=true',
   ];
   it.each(invalidQuery)('fails closed before acquiring a pool for invalid/authority query: %s', async (query) => {
     const error = await open({ url: 'mysql://private-user:private-secret@db/private-db?' + query }).catch((value: unknown) => value);
@@ -199,8 +206,9 @@ describe.skipIf(!native)('MySQL URL native isolated driver proof', () => {
             observedConnectionLimit:3, dateStrings:true, emptyDatabasePreserved:true, emptyPasswordDenied:true, emptyUserDenied:true}));
         } finally { await Connection.disconnect(); }
       `;
+      let serverPublicKey: string | undefined;
       const execute = () => run(process.execPath, ['--input-type=module', '--eval', script], {
-        timeout: 15_000, maxBuffer: 1024 * 1024, env: { ...process.env, SVELAR_MYSQL_URL_CONFIG: JSON.stringify({ url }) },
+        timeout: 15_000, maxBuffer: 1024 * 1024, env: { ...process.env, SVELAR_MYSQL_URL_CONFIG: JSON.stringify({ url, serverPublicKey }) },
       });
       // Startup readiness is separate from assertions: retries stop before running the proof.
       const ping = `import { Connection } from ${JSON.stringify(pathToFileURL(outfile).href)};
@@ -209,8 +217,9 @@ describe.skipIf(!native)('MySQL URL native isolated driver proof', () => {
       const deadline = Date.now() + 90_000; let ready = false;
       while (Date.now() < deadline) {
         try {
+          serverPublicKey ??= (await docker(['exec', container, 'cat', '/var/lib/mysql/public_key.pem'])).stdout;
           await run(process.execPath, ['--input-type=module', '--eval', ping], { timeout: 5000, maxBuffer: 1024 * 1024,
-            env: { ...process.env, SVELAR_MYSQL_URL_CONFIG: JSON.stringify({ driver: 'mysql', url }) } });
+            env: { ...process.env, SVELAR_MYSQL_URL_CONFIG: JSON.stringify({ driver: 'mysql', url, serverPublicKey }) } });
           ready = true; break;
         } catch { await new Promise((done) => setTimeout(done, 250)); }
       }
