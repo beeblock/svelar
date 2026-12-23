@@ -87,12 +87,15 @@ describe('Stripe API object migration', () => {
 });
 
 describe.each([
-  ['stripe22', '2026-05-27.dahlia'],
-  ['stripe', '2026-11-18.endive'],
-])('native SDK compatibility (%s)', (sdk, apiVersion) => {
+  ['stripe22', 'dahlia'],
+  ['stripe', 'endive'],
+])('native SDK compatibility (%s)', (sdk, family) => {
   let service: StripeService;
+  let apiVersion: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('stripe')>(sdk);
+    apiVersion = actual.default.API_VERSION;
     transport.sdk = sdk;
     transport.calls = [];
     transport.response = () => ({});
@@ -103,6 +106,8 @@ describe.each([
   });
 
   it('constructs the actual SDK using its matching API version and caches it', async () => {
+    expect(apiVersion).toMatch(/^\d{4}-\d{2}-\d{2}\.[a-z]+$/);
+    expect(apiVersion.split('.')[1]).toBe(family);
     transport.response = () => ({ id: 'cus_test', object: 'customer', deleted: false });
     await service.createCustomer({ id: 7, billableType: 'test_billables' });
     expect(transport.calls[0].headers.get('stripe-version')).toBe(apiVersion);

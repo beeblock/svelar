@@ -33,6 +33,8 @@ jobs:
       - run: node --test scripts/npm-release.test.mjs
       - run: npm run lint -w packages/svelar
       - run: npm run build
+      - run: npm run build -w packages/svelar-stripe -w packages/svelar-social-auth
+      - run: npm run test -w packages/svelar-stripe -w packages/svelar-social-auth -- --maxWorkers=1 --no-file-parallelism
       - run: npm run test -w packages/svelar -- --maxWorkers=1 --no-file-parallelism
       - run: npm run security:audit
 
