@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: core-checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A later push without a version bump must not cancel a pending release.
+  group: core-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   core:
@@ -29,7 +30,92 @@ jobs:
       - run: npm install --global npm@11.21.3
       - run: npm ci --workspace=packages/svelar --workspace=packages/svelar-stripe --workspace=packages/svelar-social-auth --include-workspace-root
       - run: npm ls --all
+      - run: node --test scripts/npm-release.test.mjs
       - run: npm run lint -w packages/svelar
       - run: npm run build
       - run: npm run test -w packages/svelar -- --maxWorkers=1 --no-file-parallelism
       - run: npm run security:audit
+
+  candidate:
+    if: github.repository == 'beeblock/svelar' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: core
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      latest: ${{ steps.pack.outputs.latest }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: change
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git show "$BEFORE:packages/svelar/package.json" > "$RUNNER_TEMP/previous.json"
+          node -e 'console.log("bump=" + (require("./packages/svelar/package.json").version !== require(process.env.RUNNER_TEMP + "/previous.json").version))' >> "$GITHUB_OUTPUT"
+      - if: steps.change.outputs.bump == 'true'
+        run: |
+          npm install --global npm@11.21.3
+          npm ci --workspace=packages/svelar --workspace=packages/svelar-stripe --workspace=packages/svelar-social-auth --include-workspace-root
+          npm run build
+      - id: pack
+        if: steps.change.outputs.bump == 'true'
+        run: node scripts/npm-release.mjs
+      - if: steps.pack.outputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: svelar-core
+          path: ${{ runner.temp }}/svelar.tgz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: candidate
+    if: needs.candidate.outputs.version != ''
+    runs-on: ubuntu-latest
+    environment: npm
+    concurrency: npm-svelar-core
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # No checkout, project dependencies or package lifecycle scripts in the OIDC job.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install --global npm@11.21.3 --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: svelar-core
+      - name: Publish the verified core archive via npm Trusted Publishing
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+          LATEST: ${{ needs.candidate.outputs.latest }}
+          INTEGRITY: ${{ needs.candidate.outputs.integrity }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+        run: |
+          test "sha512-$(openssl dgst -sha512 -binary svelar.tgz | openssl base64 -A)" = "$INTEGRITY"
+          current=$(npm view @beeblock/svelar dist-tags.latest --prefer-online)
+          if [[ "$current" == "$LATEST" ]]; then
+            npm publish ./svelar.tgz --access public --tag latest --ignore-scripts
+          elif [[ "$current" != "$VERSION" ]]; then
+            echo "::error::npm latest changed during CI. Re-run all jobs to check the version again."
+            exit 1
+          fi
+          for delay in 0 3 6 12 24; do
+            sleep "$delay"
+            if [[ "$(npm view "@beeblock/svelar@$VERSION" dist.integrity --prefer-online)" == "$INTEGRITY" ]]; then
+              echo "Verified @beeblock/svelar@$VERSION on npm."
+              exit 0
+            fi
+          done
+          echo "::error::Could not verify the published archive. Check npm before retrying."
+          exit 1
