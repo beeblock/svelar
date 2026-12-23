@@ -110,12 +110,21 @@ jobs:
             echo "::error::npm latest changed during CI. Re-run all jobs to check the version again."
             exit 1
           fi
-          for delay in 0 3 6 12 24; do
-            sleep "$delay"
-            if [[ "$(npm view "@beeblock/svelar@$VERSION" dist.integrity --prefer-online)" == "$INTEGRITY" ]]; then
-              echo "Verified @beeblock/svelar@$VERSION on npm."
-              exit 0
+          # The registry can acknowledge the upload minutes before it serves the version.
+          deadline=$((SECONDS + 600))
+          while (( SECONDS < deadline )); do
+            if actual=$(npm view "@beeblock/svelar@$VERSION" dist.integrity --prefer-online --fetch-retries=0 --fetch-timeout=10000 --loglevel=silent); then
+              if [[ "$actual" != "$INTEGRITY" ]]; then
+                echo "::error::Published archive integrity mismatch. Do not republish."
+                exit 1
+              fi
+              if [[ "$(npm view @beeblock/svelar dist-tags.latest --prefer-online --fetch-retries=0 --fetch-timeout=10000)" == "$VERSION" ]]; then
+                echo "Verified @beeblock/svelar@$VERSION and latest on npm."
+                exit 0
+              fi
             fi
+            echo "Waiting for @beeblock/svelar@$VERSION to be available on npm..."
+            sleep 15
           done
           echo "::error::Could not verify the published archive. Check npm before retrying."
           exit 1

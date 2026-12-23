@@ -26,6 +26,8 @@ Core Checks requires both Node jobs, including tests and security audit. A versi
 
 If publication fails, inspect **Actions > Core Checks** and compare the npm version and integrity with the artifact before retrying. For authentication failures, fix the trusted publisher and re-run the failed job on the original push. A new push without a version change does not retry a release.
 
+An accepted upload can still return 404 while npm processes it. The verification step polls for up to ten minutes for both the exact SHA-512 integrity and the `latest` tag. If the log already shows `+ @beeblock/svelar@<version>`, do not upload again or bump the version. Wait for `npm view @beeblock/svelar@latest version dist.integrity --prefer-online` to match the release and the original workflow artifact. Only then re-run the failed publish job: it skips the upload when `latest` already matches and verifies the archive. Stop on a checksum mismatch.
+
 ## Commands
 
 Run the inventory without executing checks:
