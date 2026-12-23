@@ -296,7 +296,7 @@ All job IDs must be nonempty strings without `:`; Redis also rejects integer-onl
 
 #### Native Deduplication and Bulk Dispatch
 
-Native modes require Redis and a supported BullMQ peer (`^5.77.4`, or `^6.9.0` in the development candidate). `delay` and `retryDelay` use **seconds**; deduplication `ttl` uses **milliseconds**.
+Native modes require Redis and a supported BullMQ peer (`^5.77.4`, or `^6.9.0` since Svelar 0.8.2). `delay` and `retryDelay` use **seconds**; deduplication `ttl` uses **milliseconds**.
 
 ```typescript
 await Queue.dispatch(new GenerateReport(reportId), {
@@ -731,7 +731,7 @@ The Redis driver uses [BullMQ](https://docs.bullmq.io/) for production-grade que
 npm install 'bullmq@^5.77.4' 'ioredis@^5'
 ```
 
-**Upgrading from BullMQ 5:** The development candidate scaffolds BullMQ 6 for new apps. Existing apps can update core without changing the BullMQ major. Check the installed core's peer range first: Svelar 0.8.1 still requires v5. Do not force a newer `cron-parser` major into BullMQ 5.
+**Upgrading from BullMQ 5:** Svelar 0.8.2 scaffolds BullMQ 6 for new apps. Existing apps can update core without changing the BullMQ major. Check the installed core's peer range first: Svelar 0.8.1 still requires v5. Do not force a newer `cron-parser` major into BullMQ 5.
 
 If your code uses BullMQ's legacy `repeat` option directly, follow the [BullMQ v6 migration guide](https://github.com/taskforcesh/bullmq/blob/master/docs/gitbook/guide/migrations/migrate-from-v5-to-v6.md) **while still on v5**. Recreate those schedules as Job Schedulers, retire the old configurations and check every producer and worker before switching. Svelar does not rewrite existing Redis schedules. Once core accepts v6 and the migration is complete, run `npm install 'bullmq@^6.9.0' 'ioredis@^5'`, restart workers and verify dispatch, retries and monitoring.
 

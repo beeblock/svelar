@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-23
+
 ### Changed
 
 - New apps use mysql2 3.27 and support a trusted authentication key via `DB_MYSQL_SERVER_PUBLIC_KEY`. Existing apps can set `serverPublicKey` in the MySQL connection configuration.
