@@ -380,23 +380,23 @@ Do not run `npm audit fix --force` blindly. Review the proposed dependency chang
 
 ### Compatible Transitive Overrides
 
-The 0.8.0 candidate keeps SvelteKit 2 and ExcelJS 4.4 instead of accepting audit suggestions to upgrade Kit to 3 or downgrade ExcelJS to 3.4. Generated apps carry these narrowly scoped npm overrides:
+For ExcelJS 4.4, use the following npm overrides in the application's root manifest. New Kit 3 apps include them. Existing apps should merge the entries into their current overrides without removing other settings.
 
 ```json
 {
   "overrides": {
-    "@sveltejs/kit": { "cookie": "^0.7.2" },
-    "exceljs": { "uuid": "^11.1.1" },
+    "exceljs": { "unzipper": "^0.12.5", "uuid": "^11.1.1" },
     "esbuild@>=0.27.3 <0.28.1": "^0.28.2"
   }
 }
 ```
 
-- Cookie 0.7.2 retains Kit 2's parse/serialize APIs and rejects unsafe names, paths, and domains. See [GHSA-pxg6-pf52-xh8x](https://github.com/advisories/GHSA-pxg6-pf52-xh8x).
+- Unzipper 0.12.5 fixes a path validation issue during archive extraction. See [GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464).
+- For legacy Kit 2 dependencies requesting Cookie 0.6, use `"@sveltejs/kit": { "cookie@^0.6.0": "^0.7.2" }`. Do not force Kit 3's Cookie 2 dependency back to 0.7. See [GHSA-pxg6-pf52-xh8x](https://github.com/advisories/GHSA-pxg6-pf52-xh8x).
 - UUID 11.1.1 fixes output-buffer bounds checks while preserving the CommonJS `require('uuid').v4()` API used by ExcelJS. Do not replace it with an ESM-only major without migrating the consumer. See [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq).
 - The esbuild selector targets the affected Windows development-server versions. The repository separately pins its build tool through the existing `$esbuild` override. See [GHSA-g7r4-m6w7-qqqr](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr).
 
-Overrides must live in the consuming application's root `package.json`; an installed library cannot impose its own overrides on consumers. Existing apps must add the entries and refresh their lockfile. A manifest alone does not prove the dependency graph is patched: check `npm ls cookie uuid esbuild --all` and `npm audit`, including nested copies. Review a targeted lockfile diff and verify a clean `npm ci` before release rather than blindly regenerating the whole dependency graph.
+An installed library cannot impose its own overrides on consumers. After merging the entries, run `npm install` to refresh the lockfile, then check `npm ls cookie unzipper uuid esbuild --all` and `npm audit`, including nested copies. Review the lockfile diff and verify a clean `npm ci` before release.
 
 Regression checks exercise real Kit session-cookie serialization and ExcelJS import/export, streaming, and UUID-backed conditional formatting. The high/critical release gate is not equivalent to a zero-finding full audit; audit the packed, installed application separately, and record its actual result.
 

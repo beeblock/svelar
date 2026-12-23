@@ -33,7 +33,7 @@ describe('Security dependency graph', () => {
     expect(pkg.devDependencies).toMatchObject({ '@vscode/vsce': '^4.1.1', exceljs: '^4.4.0', vite: '^8.3.4', typescript: '^6.0.3' });
     expect(pkg.dependencies).toBeUndefined();
     expect(pkg.overrides['@vscode/vsce']).toEqual({ minimatch: '^11.0.1' });
-    expect(pkg.overrides.exceljs).toEqual({ uuid: '^11.1.1' });
+    expect(pkg.overrides.exceljs).toEqual({ unzipper: '^0.12.5', uuid: '^11.1.1' });
     expect(pkg.overrides.minimatch).toBeUndefined();
     expect(manifest(join(root, 'packages/svelar/package.json')).description).toBe('Laravel-inspired framework on top of SvelteKit');
   });
@@ -117,6 +117,7 @@ describe('CommonJS tooling compatibility', () => {
   it('loads ExcelJS UUID via CommonJS and round-trips workbook conditional formatting with the existing scoped override', async () => {
     const excelInfo = packageInfo(toolingRequire, 'exceljs');
     const excelRequire = createRequire(excelInfo.path);
+    expect(semver.satisfies(packageInfo(excelRequire, 'unzipper').manifest.version, '^0.12.5')).toBe(true);
     expect(semver.satisfies(packageInfo(excelRequire, 'uuid').manifest.version, '>=11.1.1 <12')).toBe(true);
     const uuid = excelRequire('uuid');
     expect(uuid.validate(uuid.v4())).toBe(true);

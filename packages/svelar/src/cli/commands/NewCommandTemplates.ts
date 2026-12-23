@@ -134,7 +134,7 @@ export class NewCommandTemplates {
 					},
 					overrides: {
 						"runed@>=0.35.1 <0.38.0": "^0.38.0",
-						exceljs: { uuid: "^11.1.1" },
+						exceljs: { unzipper: "^0.12.5", uuid: "^11.1.1" },
 						"esbuild@>=0.27.3 <0.28.1": "^0.28.2",
 					},
 				},
