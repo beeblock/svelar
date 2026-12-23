@@ -303,7 +303,7 @@
 		"better-sqlite3": "^13.2.0",
 		"exceljs": "^4.4.0",
 		"marked": "^18.2.1",
-		"meilisearch": "^0.63.0",
+		"meilisearch": "^0.64.2",
 		"sveltekit-superforms": "^3.1.0",
 		"tsup": "^9.0.0",
 		"typescript": "^6.0.3",
