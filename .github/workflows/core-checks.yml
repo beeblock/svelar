@@ -118,8 +118,14 @@ jobs:
                 echo "::error::Published archive integrity mismatch. Do not republish."
                 exit 1
               fi
-              if [[ "$(npm view @beeblock/svelar dist-tags.latest --prefer-online --fetch-retries=0 --fetch-timeout=10000)" == "$VERSION" ]]; then
-                echo "Verified @beeblock/svelar@$VERSION and latest on npm."
+              # Metadata and the archive can become available at different times.
+              if [[ "$(npm view @beeblock/svelar dist-tags.latest --prefer-online --fetch-retries=0 --fetch-timeout=10000)" == "$VERSION" ]] &&
+                curl --fail --silent --max-time 20 --output "$RUNNER_TEMP/registry.tgz" "https://registry.npmjs.org/@beeblock/svelar/-/svelar-$VERSION.tgz"; then
+                if ! cmp -s svelar.tgz "$RUNNER_TEMP/registry.tgz"; then
+                  echo "::error::Downloaded archive differs from the release artifact. Do not republish."
+                  exit 1
+                fi
+                echo "Verified @beeblock/svelar@$VERSION, latest and the downloaded archive on npm."
                 exit 0
               fi
             fi
