@@ -293,7 +293,8 @@ export async function certify(options) {
       'postgres', '-c', 'shared_preload_libraries=pg_stat_statements', '-c', 'pg_stat_statements.track_planning=on']);
     const deadline = Date.now() + 30000;
     for (;;) {
-      try { await command(['exec', pg, 'pg_isready', '-U', 'svelar', '-d', database]); break; }
+      // The entrypoint's temporary init server accepts Unix sockets before the database exists.
+      try { await command(['exec', pg, 'pg_isready', '-h', '127.0.0.1', '-U', 'svelar', '-d', database]); break; }
       catch (error) { if (Date.now() > deadline) throw error; await new Promise(done => setTimeout(done, 250)); }
     }
     await command(['exec', pg, 'psql', '-U', 'svelar', '-d', database, '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE EXTENSION pg_stat_statements']);
