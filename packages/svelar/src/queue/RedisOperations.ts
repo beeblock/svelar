@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { redisBackend } from './BullMQCompatibility.js';
 import { redactLogText } from '../logging/Redaction.js';
 import { indexedMetadata, metadataFields, metadataKeys, metadataValue } from './Metadata.js';
 import { boundedLimit, pageOptions, type QueueJobFilter, type QueueJobPage, type QueueJobSnapshot, type QueueJobStatus, type QueueTimelineEvent } from './Monitoring.js';
@@ -164,7 +165,7 @@ export class RedisQueueOperations {
   }
   private async resources() {
     const queue = await this.provider();
-    return { queue, client: await queue.client, prefix: queue.toKey('svelar:operations:v1') as string };
+    return { queue, client: await redisBackend(queue).client, prefix: queue.toKey('svelar:operations:v1') as string };
   }
   async capture(job: any, event = '', forcedStatus?: QueueJobStatus,
     lock?: { duration: number; owner: string }): Promise<boolean> {

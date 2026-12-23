@@ -47,6 +47,7 @@
  */
 
 import { assertSqlIdentifier, Connection } from '../database/Connection.js';
+import { redisBackend, supportsNativeDeduplication } from './BullMQCompatibility.js';
 import { createRequire } from 'node:module';
 import { QueryBuilder } from '../orm/QueryBuilder.js';
 import { ApplicationContext, type ApplicationContextSnapshot } from '../support/Context.js';
@@ -812,7 +813,7 @@ class RedisDriver implements QueueDriverInterface {
     const queue = await this.getQueue(this.config.queue ?? 'default');
     const scan = position.scan ?? '0';
     const skip = position.skip ?? 0;
-    const [next, batch] = await (await queue.client).sscan(`${this.config.prefix ?? 'svelar'}:svelar:registered-queues:v1`, scan, 'COUNT', limit);
+    const [next, batch] = await (await redisBackend(queue).client).sscan(`${this.config.prefix ?? 'svelar'}:svelar:registered-queues:v1`, scan, 'COUNT', limit);
     const names = discoveredNames(batch);
     const end = skip + limit;
     // COUNT is a Redis hint. Replay an oversized bucket rather than silently dropping its tail.
@@ -878,9 +879,10 @@ class RedisDriver implements QueueDriverInterface {
         throw error;
       } finally { if (timer) clearTimeout(timer); }
     }
-    if ('client' in queue) {
+    const backend = redisBackend(queue);
+    if ('client' in backend) {
       try {
-        const client = await queue.client;
+        const client = await backend.client;
         if (typeof client.sadd === 'function') await client.sadd(`${prefix}:svelar:registered-queues:v1`, queueName);
       } catch (error) { await this.discardQueue(queueName, queue); throw error; }
     }
@@ -917,9 +919,8 @@ class RedisDriver implements QueueDriverInterface {
   private assertNativeDeduplicationPeer(): void {
     if (this.peerChecked) return;
     const version = createRequire(import.meta.url)('bullmq/package.json').version as string;
-    const match = /^5\.(\d+)\.(\d+)$/.exec(version);
-    if (!match || Number(match[1]) < 77 || Number(match[1]) === 77 && Number(match[2]) < 4) {
-      throw new Error('Native deduplication requires BullMQ >=5.77.4 <6; older versions must not silently ignore its options.');
+    if (!supportsNativeDeduplication(version)) {
+      throw new Error('Native deduplication requires BullMQ ^5.77.4 or ^6.9.0.');
     }
     this.peerChecked = true;
   }

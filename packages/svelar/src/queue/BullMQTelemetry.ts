@@ -1,3 +1,5 @@
+import { redisBackend } from './BullMQCompatibility.js';
+
 export interface WorkerHeartbeatConfig {
   intervalMs?: number;
   staleAfterMs?: number;
@@ -88,11 +90,11 @@ function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value 
 
 /** Attach to an actual BullMQ worker; unsupported test doubles publish nothing. */
 export async function startWorkerHeartbeat(worker: any, queue: string, config: WorkerHeartbeatConfig | false = {}): Promise<HeartbeatStop> {
-  if (config === false || typeof worker.toKey !== 'function' || !('client' in worker)) {
+  if (config === false || typeof worker.toKey !== 'function' || !('client' in redisBackend(worker))) {
     return Object.assign(async () => {}, { id: null, drain: async () => {}, refresh: async () => {} });
   }
   const options = heartbeatConfig(config);
-  const workerClient = await worker.client;
+  const workerClient = await redisBackend(worker).client;
   // Native close disconnects the worker client immediately after drain. Telemetry
   // must remain usable until cleanup completes, without delaying acquisition stop.
   const ownsClient = typeof workerClient?.duplicate === 'function';
@@ -237,9 +239,9 @@ export async function readWorkerTelemetry(queue: any, queueName: string, limit: 
     source: 'unavailable', complete: false, observedAt: null,
     limit, invalidRecords: 0, reason: 'unavailable', records: [], coverage, observed: null,
   };
-  if (typeof queue.toKey !== 'function' || !('client' in queue)) return snapshot;
+  if (typeof queue.toKey !== 'function') return snapshot;
   try {
-    const client = await queue.client;
+    const client = await redisBackend(queue).client;
     if (typeof client?.getrange !== 'function' || typeof client.time !== 'function'
       || typeof client.zrangebyscore !== 'function') return snapshot;
     if (await client.getrange(queue.toKey(`${namespace}:seen`), 0, 1) !== '1') return snapshot;

@@ -4,6 +4,7 @@ import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { redisBackend } from '../src/queue/BullMQCompatibility.js';
 import { createServer, type Socket } from 'node:net';
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -242,7 +243,7 @@ describe.skipIf(!url || !clientManifest)('Native Redis queue process recovery', 
   it('fails disconnected producers quickly and bounds initial protocol-blackhole connections without late enqueue', async () => {
     await source.Queue.dispatch(new source.RecoveryFixtureJob('connected'), { queue: 'proof' });
     const driver = (source.Queue as any).resolveDriver('redis');
-    const producer = await driver.queues.get('proof').client;
+    const producer = await redisBackend(driver.queues.get('proof')).client;
     producer.disconnect();
     const disconnectedAt = Date.now();
     await expect(source.Queue.dispatch(new source.RecoveryFixtureJob('disconnected'), { queue: 'proof' })).rejects.toThrow();
