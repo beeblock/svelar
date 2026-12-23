@@ -6,10 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Development changes for the next release. These notes describe implementation changes, not completed release acceptance. Final certification evidence is tracked separately in `docs/47-release-certification.md`.
+## [0.8.1] - 2026-12-23
+
+Existing apps can update core without migrating to SvelteKit 3. New apps target Kit 3. For an existing project, review `npx svelar update --migrate-sveltekit3 --dry-run` before opting in.
 
 ### Added
 
+- GitHub Actions publishes a verified core archive through npm Trusted Publishing when a push to `main` increases the stable core version.
 - Mandatory installed-package PgBouncer prepared-statement certification covers transaction pooling, actual statement reuse across a forced backend switch, concurrent named connections and rollback/savepoints; the existing unprepared pool smoke remains separate.
 - Reviewed, opt-in SvelteKit 3 migration planning with exact file backups and an app-specific Markdown checklist for developers and AI agents; updating a package does not authorize replacing an app's custom configuration.
 - Controller `serializeJson()` override and `getJsonResponseBody()` support response redaction/inspection without consuming or reconstructing response streams.
@@ -17,11 +20,6 @@ Development changes for the next release. These notes describe implementation ch
 - Read-only `Model.lean()` and `QueryBuilder.lean()` return selected driver rows without model hydration, casts, accessors or hidden-field filtering; writes and eager loading are rejected. Safe projections and response shaping remain the application's responsibility.
 - Structured `leftJoinLateral()` and `crossJoinLateral()` query-builder joins support PostgreSQL and MySQL 8.0.14+; SQLite rejects them explicitly.
 - Per-connection/per-queue Redis operations-index policies expose `full`, `failures-only` and `off` modes with bounded retention and documented observability tradeoffs; broker execution and dead-letter behavior remain separate.
-
-- **Operational UI patterns** - `make:ui` generates six optional app-owned patterns: searchable select, responsive dialog, URL tabs, server table, operation tray and capability editor. DDD/flat paths and shared contracts are explicit; existing customizations are preserved unless deliberately overwritten. Patterns consume authorized server data and do not replace validation, policies or backend capability guards.
-- **Durable background operations** - `BackgroundOperation` persists actor/tenant-scoped state, progress and results with leased execution, bounded attempts, cooperative cancellation and recovery sweeps. Queue dispatch and private realtime events signal durable work; the generated operations widget refetches authorized server state. Optional completion notifications remain retryable, without claiming exactly-once external effects.
-- **Generated authentication UI** - App-owned `AuthFrame` renders public branding, optional institutional imagery and a Svelte 5 children slot; sign-in exposes only configured, available federation providers with real app-bound adapters. Shared-schema forms provide submission/password-visibility and safe denial feedback without retaining submitted secrets. Remember-me defaults false and uses configured persistent sessions within idle/absolute limits; session warning/renewal stays server-authoritative.
-- **Permission manifests and profiles** - A literal `PermissionManifest` defines screen/action capabilities, same-scope dependencies and visible legacy aliases; `Permissions.registerManifest()`/`syncCapabilities()` register and sync the catalog with optional pruning, and seeders initialize profiles. System profiles apply defaults minus exclusions plus inclusions, while custom profiles retain exact selections. Scoped backend guards run before write parsing, and protected platform ownership cannot be assigned through a tenant role editor.
 
 ### Changed
 
@@ -34,6 +32,34 @@ Development changes for the next release. These notes describe implementation ch
 - Model snapshots skip `structuredClone` for immutable scalars while preserving mutable isolation and function/symbol clone errors. Protected attribute names use a shared Set; inherited global-scope resolution is cached with registration invalidation, without caching request/tenant values or exposing the mutable registry.
 - Query builders retain a bounded, builder-local compiled SQL plan and binding slots for cacheable shapes, not binding values. Raw fragments and captured subqueries remain uncached. PostgreSQL list predicates use array-bound `ANY`/`ALL`; other drivers retain `IN`/`NOT IN`.
 - Persistent schedulers separate heartbeat/request polling from minute evaluation and batch task/control reads while preserving durable requests and distributed leases.
+
+### Fixed
+
+- **Optional S3 SDK loading** - Storage and pre-signed URL signing load installed SDKs lazily through Node instead of opaque `Function` imports, including in Vitest 5. Loader failures preserve their cause and distinguish missing packages from other initialization failures.
+- **Manual SPA validation focus** - Generated Superforms 3 SPA handlers use public per-call `focusOnError: false`, await error rendering/input unlock and focus the first invalid field before completing, preventing deferred automatic focus from interrupting corrections. Validation and inline errors remain enabled; custom existing handlers require manual review rather than a codemod.
+- **Generated Docker tooling** - Docker images use reviewed npm 11.21.3 inside the image only, keep native build prerequisites in builder/development stages rather than production, and retain genuine Kit 3 `$app` configuration artifacts after dependency pruning for CLI/Jiti bootstrap. This image-local tooling choice does not add an app npm minimum or assert completed deployment certification.
+- **Kit 3 UI utility peers** - New-app templates and reviewed opt-in Kit 3 migrations narrowly redirect `runed@>=0.35.1 <0.38.0` to `^0.38.0` for compatible UI utility peers. Older 0.25 consumers and ordinary Kit 2 updates are untouched; custom override conflicts require manual review rather than blanket or forced resolution.
+- **Kit 3 CSS processing** - New-app Vite scaffolds and reviewed Kit 3 migration edits include style-only `tw-animate-css` in `ssr.noExternal` so Vite processes its CSS during SSR. Additive migration edits preserve existing array entries and other externalization settings; ambiguous custom configurations require review instead of ignored CSS imports.
+- Generated `ui:install` runs `svelte-kit sync` after installing UI dependencies to restore Kit 3's generated `$app` types before CLI boot.
+- API-fetch migration recognizes aliased `browser` guards from both Kit 2's `$app/environment` and Kit 3's `$app/env`, leaving SSR/else branches and unknown contexts unchanged.
+- PostgreSQL query preparation now honors the selected connection's explicit `prepare` policy, including transactions/savepoints. Modern PgBouncer protocol-prepared support is documented without enabling it silently.
+
+### Security
+
+- New apps and the framework workspace resolve ExcelJS with `unzipper@^0.12.5` to address [GHSA-2756-j7rr-9464](https://github.com/advisories/GHSA-2756-j7rr-9464). Existing apps using ExcelJS must merge the [root overrides](https://svelar.dev/docs/security#compatible-transitive-overrides) and refresh the lockfile; upgrading the library alone cannot change them. The workspace also updates `semver` and `minimatch`.
+
+## [0.8.0] - 2026-10-19
+
+### Added
+
+- **Operational UI patterns** - `make:ui` generates six optional app-owned patterns: searchable select, responsive dialog, URL tabs, server table, operation tray and capability editor. DDD/flat paths and shared contracts are explicit; existing customizations are preserved unless deliberately overwritten. Patterns consume authorized server data and do not replace validation, policies or backend capability guards.
+- **Durable background operations** - `BackgroundOperation` persists actor/tenant-scoped state, progress and results with leased execution, bounded attempts, cooperative cancellation and recovery sweeps. Queue dispatch and private realtime events signal durable work; the generated operations widget refetches authorized server state. Optional completion notifications remain retryable, without claiming exactly-once external effects.
+- **Generated authentication UI** - App-owned `AuthFrame` renders public branding, optional institutional imagery and a Svelte 5 children slot; sign-in exposes only configured, available federation providers with real app-bound adapters. Shared-schema forms provide submission/password-visibility and safe denial feedback without retaining submitted secrets. Remember-me defaults false and uses configured persistent sessions within idle/absolute limits; session warning/renewal stays server-authoritative.
+- **Permission manifests and profiles** - A literal `PermissionManifest` defines screen/action capabilities, same-scope dependencies and visible legacy aliases; `Permissions.registerManifest()`/`syncCapabilities()` register and sync the catalog with optional pruning, and seeders initialize profiles. System profiles apply defaults minus exclusions plus inclusions, while custom profiles retain exact selections. Scoped backend guards run before write parsing, and protected platform ownership cannot be assigned through a tenant role editor.
+
+### Changed
+
+- **Node.js baseline** - Core requires Node.js `>=22.12.0`; generated app engines use `^22.12.0 || >=24.0.0`, and Docker scaffolds use `node:22-alpine`.
 - **Dependency and plugin alignment** - SvelteKit/Svelte/TypeScript tooling and local framework plugin compatibility are updated in the same hardening cycle. Framework plugin manifests require core `^0.8.0` and follow native validation/server-entry conventions. Stripe SDK 22/23 compatibility uses current subscription/invoice-payment shapes, removes the historical API-version pin and rejects ambiguous automatic refunds. Datatable retains its own repository and Node 22 build target; no nested repository is absorbed into core.
 
 - **Production schema operations** - PostgreSQL supports trusted expression/partial/INCLUDE/concurrent indexes, named checks and explicit type/null/default alterations with preserved modifiers. Concurrent DDL rejects active transactions before changes. SQLite/unsupported features fail preflight; MySQL full-definition replacement requires explicit opt-in instead of silently dropping attributes.
@@ -71,15 +97,6 @@ Development changes for the next release. These notes describe implementation ch
 - **Operational dashboard** — generated consoles use public monitor contracts for queue inspection/pagination, job timelines, task history and persisted controls, with per-operation authorization, CSRF, redaction, confirmation, loading and auditing. Distributed Redis worker heartbeats report observed concurrency/drain state without pretending partial observations are complete pool totals.
 
 ### Fixed
-
-- **Optional S3 SDK loading** - Storage and pre-signed URL signing load installed SDKs lazily through Node instead of opaque `Function` imports, including in Vitest 5. Loader failures preserve their cause and distinguish missing packages from other initialization failures.
-- **Manual SPA validation focus** - Generated Superforms 3 SPA handlers use public per-call `focusOnError: false`, await error rendering/input unlock and focus the first invalid field before completing, preventing deferred automatic focus from interrupting corrections. Validation and inline errors remain enabled; custom existing handlers require manual review rather than a codemod.
-- **Generated Docker tooling** - Docker images use reviewed npm 11.21.3 inside the image only, keep native build prerequisites in builder/development stages rather than production, and retain genuine Kit 3 `$app` configuration artifacts after dependency pruning for CLI/Jiti bootstrap. This image-local tooling choice does not add an app npm minimum or assert completed deployment certification.
-- **Kit 3 UI utility peers** - New-app templates and reviewed opt-in Kit 3 migrations narrowly redirect `runed@>=0.35.1 <0.38.0` to `^0.38.0` for compatible UI utility peers. Older 0.25 consumers and ordinary Kit 2 updates are untouched; custom override conflicts require manual review rather than blanket or forced resolution.
-- **Kit 3 CSS processing** - New-app Vite scaffolds and reviewed Kit 3 migration edits include style-only `tw-animate-css` in `ssr.noExternal` so Vite processes its CSS during SSR. Additive migration edits preserve existing array entries and other externalization settings; ambiguous custom configurations require review instead of ignored CSS imports.
-- Generated `ui:install` runs `svelte-kit sync` after installing UI dependencies to restore Kit 3's generated `$app` types before CLI boot.
-- API-fetch migration recognizes aliased `browser` guards from both Kit 2's `$app/environment` and Kit 3's `$app/env`, leaving SSR/else branches and unknown contexts unchanged.
-- PostgreSQL query preparation now honors the selected connection's explicit `prepare` policy, including transactions/savepoints. Modern PgBouncer protocol-prepared support is documented without enabling it silently.
 
 - **OTP two-step form state** - Sending a code no longer triggers background page invalidation that can erase verification input. Verify result handling clears secrets only for its own matching posted server failure, while transport-error clearing remains; shared Zod/Valibot validation and backend auth semantics are unchanged.
 - **Redis cache failure cleanup** - Framework-owned clients now share lazy readiness, bound startup/commands and release failed connections without background retry leaks; later calls can recover. Outages remain errors, and borrowed clients retain caller-owned lifecycle/options.
