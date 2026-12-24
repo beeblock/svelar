@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -210,6 +210,8 @@ describe('Installed CLI bin generator regressions', () => {
     const cliDir = join(installedPackage, 'dist/cli');
     mkdirSync(cliDir, { recursive: true });
     const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
+    expect(manifest.files).toContain('stubs');
+    cpSync(join(packageRoot, 'stubs'), join(installedPackage, 'stubs'), { recursive: true });
     writeFileSync(join(installedPackage, 'package.json'), JSON.stringify({ name: manifest.name, version: manifest.version, type: 'module', bin: manifest.bin }));
     // External runtime dependencies resolve through the repository's existing installation.
     const dependencies = resolve(packageRoot, '../../node_modules');
