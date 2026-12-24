@@ -49,6 +49,8 @@ export const runtimeCommands = [
 	['migrate', '--status'], ['seed:run', '--class=CliProbeSeeder'], ['routes:list', '--json'],
 	['schedule:run', '--once'], ['schedule:work', '--once'], ['schedule:list', '--json'], ['deploy:migrate', '--check'], ['queue:work', '--once'], ['queue:failed'],
 	['queue:retry', '--all'], ['queue:flush'], ['plugin:list'],
+	['install:search', '--dry-run'], ['install:storage', '--dry-run'],
+	['install:pdf', '--dry-run'], ['install:queue', '--dry-run'],
 	['cli:probe', '--dry-run'], ['key:generate', '--show'], ['lint:architecture', '--json'],
 ];
 

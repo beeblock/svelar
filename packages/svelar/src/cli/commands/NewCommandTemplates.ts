@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { UI_INSTALL_PREFIX } from '../UiInstall.js';
+import { featureDependencies } from './InstallFeatureCommand.js';
 
 // Resolve relative to this installed CLI, never the consuming app's working directory.
 const scaffoldRoot = dirname(createRequire(import.meta.url).resolve('@beeblock/svelar/package.json'));
@@ -57,7 +58,9 @@ export class NewCommandTemplates {
 			...posts.map(([name, render]) => ({ path: `src/lib/modules/posts/${name}.ts`, content: render() }))];
 	}
 
-	static packageJson(name: string, svelarVersion: string, validation: ValidationProvider = 'zod'): string {
+	static packageJson(name: string, svelarVersion: string, validation: ValidationProvider = 'zod',
+		selected?: readonly (keyof typeof featureDependencies)[]): string {
+		const drivers = selected === undefined ? Object.values(featureDependencies) : selected.map(key => featureDependencies[key]);
 		const validationDependencies = validation === 'valibot'
 			? { valibot: "^1.6.0" }
 			: { zod: "^4.6.7", valibot: "^1.6.0" };
@@ -127,18 +130,13 @@ export class NewCommandTemplates {
 					},
 					dependencies: {
 						...uiDependencies,
-						"@aws-sdk/client-s3": "^3.1150.0",
-						"@aws-sdk/s3-request-presigner": "^3.1150.0",
+						...Object.assign({}, ...drivers),
 						"better-sqlite3": "^13.2.0",
-						bullmq: "^6.9.0",
 						"drizzle-orm": "^0.45.4",
-						ioredis: "^5.11.1",
-						meilisearch: "^0.64.2",
 						mysql2: "^3.27.0",
 						postgres: "^3.4.9",
 						"@beeblock/svelar": `^${svelarVersion}`,
 						clsx: "^2.1.1",
-						pdfkit: "^0.18.0",
 						"tailwind-merge": "^3.7.0",
 						"tw-animate-css": "^1.4.0",
 						...validationDependencies,

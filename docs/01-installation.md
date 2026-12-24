@@ -23,6 +23,29 @@ That's it. The CLI scaffolds a complete SvelteKit + Svelar project, installs dep
 
 The installer stops at the first failed step and prints the remaining commands. Run them from the created directory after correcting the error. `npm run ui:install` pins the shadcn-svelte CLI to `1.8.2`; the remote component catalog can still change.
 
+### Optional Drivers
+
+```bash
+npx @beeblock/svelar new my-app --interactive
+npx @beeblock/svelar new reports --flat --validation=valibot --db=postgres --features=queue,search --docker
+npx @beeblock/svelar new lean-app --validation=zod --features=none
+```
+
+The default remains DDD, SQLite and all optional drivers. `--features` selects driver dependencies, not authorization: the generated authentication, teams and permission checks stay intact. Choose `all`, `none` or a comma-separated list of `queue` (Redis/BullMQ), `search` (Meilisearch), `pdf` (PDFKit), and `storage` (S3). This does not connect to remote services. `--docker` writes deployment files using the same selection (including Gotenberg and RustFS for PDF/storage). For `--db=postgres` or `--db=mysql`, verify your connection before running `npx svelar migrate` and `npx svelar seed:run` manually.
+
+Inside an existing app:
+
+```bash
+npx svelar install:search --dry-run
+npx svelar install:search
+npx svelar install:queue
+npx svelar install:pdf
+npx svelar install:storage --no-install
+npm install
+```
+
+These commands add missing dependencies and commented examples to `.env.example`. They preserve existing version ranges, `.env`, bootstrap code and Docker files. Configure credentials and enable the chosen drivers yourself. Use `--no-install` to defer npm, and `--dry-run` for a read-only preview.
+
 ### What's Scaffolded
 
 - **SvelteKit 3** with Vite 8, TypeScript 6 and Superforms 3

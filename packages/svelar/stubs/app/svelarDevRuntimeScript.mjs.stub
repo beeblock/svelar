@@ -41,6 +41,8 @@ const rustfsApiPort = process.env.RUSTFS_API_PORT ?? fileEnv.RUSTFS_API_PORT ?? 
 const meiliPort = process.env.MEILI_PORT ?? fileEnv.MEILI_PORT ?? '5333';
 const soketiPort = process.env.SOKETI_PORT ?? fileEnv.SOKETI_PORT ?? '5334';
 const dbDriver = process.env.DB_DRIVER ?? fileEnv.DB_DRIVER ?? 'postgres';
+const { dependencies = {} } = JSON.parse(readFileSync('package.json', 'utf8'));
+const redis = Boolean(dependencies.bullmq && dependencies.ioredis);
 
 const env = {
   ...fileEnv,
@@ -50,18 +52,18 @@ const env = {
   DB_DRIVER: dbDriver,
   DB_HOST: process.env.DB_HOST ?? '127.0.0.1',
   DB_PORT: process.env.DB_PORT ?? (dbDriver === 'mysql' ? mysqlPort : pgBouncerPort),
-  DB_PREPARE: process.env.DB_PREPARE ?? 'false',
+  DB_PREPARE: process.env.DB_PREPARE ?? fileEnv.DB_PREPARE ?? 'false',
   REDIS_HOST: process.env.REDIS_HOST ?? '127.0.0.1',
   REDIS_PORT: process.env.REDIS_PORT ?? redisPort,
-  CACHE_DRIVER: process.env.CACHE_DRIVER ?? 'redis',
-  QUEUE_DRIVER: process.env.QUEUE_DRIVER ?? 'redis',
-  RATE_LIMIT_STORE: process.env.RATE_LIMIT_STORE ?? 'cache',
-  RATE_LIMIT_CACHE_STORE: process.env.RATE_LIMIT_CACHE_STORE ?? 'redis',
+  CACHE_DRIVER: process.env.CACHE_DRIVER ?? fileEnv.CACHE_DRIVER ?? (redis ? 'redis' : 'memory'),
+  QUEUE_DRIVER: process.env.QUEUE_DRIVER ?? fileEnv.QUEUE_DRIVER ?? (redis ? 'redis' : 'database'),
+  RATE_LIMIT_STORE: process.env.RATE_LIMIT_STORE ?? fileEnv.RATE_LIMIT_STORE ?? (redis ? 'cache' : 'memory'),
+  RATE_LIMIT_CACHE_STORE: process.env.RATE_LIMIT_CACHE_STORE ?? fileEnv.RATE_LIMIT_CACHE_STORE ?? (redis ? 'redis' : 'memory'),
   PUSHER_HOST: process.env.PUSHER_HOST ?? '127.0.0.1',
   PUSHER_PORT: process.env.PUSHER_PORT ?? soketiPort,
   PUSHER_CLIENT_HOST: process.env.PUSHER_CLIENT_HOST ?? 'localhost',
   PUSHER_CLIENT_PORT: process.env.PUSHER_CLIENT_PORT ?? soketiPort,
-  MEILISEARCH_HOST: process.env.MEILISEARCH_HOST ?? `http://127.0.0.1:${meiliPort}`,
+  MEILISEARCH_HOST: process.env.MEILISEARCH_HOST ?? fileEnv.MEILISEARCH_HOST ?? (dependencies.meilisearch ? `http://127.0.0.1:${meiliPort}` : undefined),
   GOTENBERG_URL: process.env.GOTENBERG_URL ?? `http://127.0.0.1:${gotenbergPort}`,
   S3_ENDPOINT: process.env.S3_ENDPOINT ?? `http://127.0.0.1:${rustfsApiPort}`,
 };

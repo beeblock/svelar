@@ -12,6 +12,8 @@ import { NewCommandTemplates as T, type ValidationProvider } from './NewCommandT
 import { MakeDashboardCommand } from './MakeDashboardCommand.js';
 import { UiPatternTemplates } from './UiPatternTemplates.js';
 import { CapabilityScaffold } from '../CapabilityScaffold.js';
+import { scaffoldOptions } from '../ScaffoldOptions.js';
+import { MakeDockerCommand } from './MakeDockerCommand.js';
 
 async function chooseValidationProvider(raw: unknown): Promise<ValidationProvider> {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
@@ -51,7 +53,11 @@ export class NewCommand extends Command {
 
   flags = [
     { name: 'no-install', alias: 'n', description: 'Skip npm install', type: 'boolean' as const, default: false },
-    { name: 'flat', description: 'Use flat folder structure instead of DDD modules', type: 'boolean' as const, default: false },
+    { name: 'flat', description: 'Use flat folder structure instead of DDD modules', type: 'boolean' as const },
+    { name: 'db', description: 'Default database: sqlite, postgres or mysql', type: 'string' as const },
+    { name: 'features', description: 'Optional drivers: all, none or search,storage,pdf,queue', type: 'string' as const },
+    { name: 'docker', description: 'Generate Docker files for the selected services', type: 'boolean' as const },
+    { name: 'interactive', description: 'Prompt for project options', type: 'boolean' as const },
     { name: 'validation', alias: 'v', description: 'Validation library: zod or valibot', type: 'string' as const, default: '' },
   ];
 
@@ -73,7 +79,7 @@ export class NewCommand extends Command {
       throw new Error(`Directory "${projectName}" already exists.`);
     }
 
-    const flat = flags['flat'] || false;
+    const { flat, db, selected, docker } = await scaffoldOptions(flags);
     const validationProvider = await chooseValidationProvider(flags.validation);
     const structureLabel = flat ? 'flat' : 'DDD modular';
 
@@ -150,7 +156,7 @@ export class NewCommand extends Command {
     }
     const svelarVersion = ownPkg.version;
 
-    write('package.json', T.packageJson(projectLabel.toLowerCase(), svelarVersion, validationProvider));
+    write('package.json', T.packageJson(projectLabel.toLowerCase(), svelarVersion, validationProvider, selected));
     write('vite.config.ts', T.viteConfig());
     write('tsconfig.json', T.tsConfig());
     write('src/app.html', T.appHtml());
@@ -159,14 +165,15 @@ export class NewCommand extends Command {
     write('src/app.ts', T.appTs());
     write('src/svelar.d.ts', T.appDts());
     write('src/hooks.server.ts', T.hooksServerTs());
-    write('.env.example', T.envExample());
+    const example = T.envExample().replace('DB_DRIVER=sqlite', 'DB_DRIVER=' + db);
+    write('.env.example', example);
     write('scripts/svelar-dev-runtime.mjs', T.svelarDevRuntimeScript());
 
     // Generate .env with unique secrets so the app works immediately
     const { randomBytes } = await import('node:crypto');
     const appKey = randomBytes(32).toString('hex');
     const internalSecret = randomBytes(16).toString('hex');
-    const envContent = T.envExample()
+    const envContent = example
       .replace('# APP_ENV=production', 'APP_ENV=local')
       .replace('APP_KEY=change-me-to-a-random-string', `APP_KEY=${appKey}`)
       .replace('INTERNAL_SECRET=change-me-to-a-random-string', `INTERNAL_SECRET=${internalSecret}`);
@@ -177,7 +184,7 @@ export class NewCommand extends Command {
     write('CLAUDE.md', T.claudeMd());
     write('.codex/skills/svelar-specialist/SKILL.md', T.codexSvelarSkill());
     write('.claude/skills/svelar-specialist/SKILL.md', T.claudeSvelarSkill());
-    write('svelar.database.json', T.svelarDatabaseJson());
+    write('svelar.database.json', JSON.stringify({ ...JSON.parse(T.svelarDatabaseJson()), default: db }, null, 2) + '\n');
     write('svelar.validation.json', T.validationConfig(validationProvider));
     write('components.json', T.componentsJson());
     write('src/lib/utils.ts', T.utilsCn());
@@ -361,10 +368,17 @@ export class NewCommand extends Command {
     write('tests/e2e/auth.spec.ts', T.exampleE2ETest());
     write('src/lib/factories/UserFactory.ts', T.scaffoldUserFactory());
 
+    if (docker) {
+      new MakeDockerCommand().generate(projectDir, {
+        db, redis: selected.includes('queue'), gotenberg: selected.includes('pdf'),
+        rustfs: selected.includes('storage'), meilisearch: selected.includes('search'),
+      });
+    }
     this.success(`Project structure created (${structureLabel})`);
 
     if (!flags['no-install']) {
-      const steps = ['npm install', 'npx svelte-kit sync', 'npm run ui:install', 'npx svelar migrate', 'npx svelar seed:run'];
+      const steps = ['npm install', 'npx svelte-kit sync', 'npm run ui:install'];
+      if (db === 'sqlite') steps.push('npx svelar migrate', 'npx svelar seed:run');
       for (const [index, command] of steps.entries()) {
         this.info(`Running ${command}...`);
         try {
@@ -383,6 +397,9 @@ export class NewCommand extends Command {
     if (flags['no-install']) {
       this.log('    npm install');
       this.log('    npm run ui:install');
+    }
+    if (db !== 'sqlite') this.log('    # Configure and verify your ' + db + ' connection in .env before migrating');
+    if (flags['no-install'] || db !== 'sqlite') {
       this.log('    npx svelar migrate');
       this.log('    npx svelar seed:run');
     }

@@ -5,6 +5,7 @@ import { DevLogsCommand } from './commands/DevLogsCommand.js';
 import { DevRestartCommand } from './commands/DevRestartCommand.js';
 import { DevUpCommand } from './commands/DevUpCommand.js';
 import { InfraSetupCommand } from './commands/InfraSetupCommand.js';
+import { InstallPdfCommand, InstallQueueCommand, InstallSearchCommand, InstallStorageCommand } from './commands/InstallFeatureCommand.js';
 import { KeyGenerateCommand } from './commands/KeyGenerateCommand.js';
 import { LintArchitectureCommand } from './commands/LintArchitectureCommand.js';
 import { LogPruneCommand } from './commands/LogPruneCommand.js';
@@ -70,6 +71,10 @@ export type BuiltinCommandConstructor = new () => Command;
 export const BUILTIN_COMMANDS: BuiltinCommandConstructor[] = [
   NewCommand,
   UpdateCommand,
+  InstallSearchCommand,
+  InstallStorageCommand,
+  InstallPdfCommand,
+  InstallQueueCommand,
   LintArchitectureCommand,
   LogPruneCommand,
   KeyGenerateCommand,
