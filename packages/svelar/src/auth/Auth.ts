@@ -841,13 +841,12 @@ export class AuthManager {
     );
     if (!row) return false;
 
-    // Check if expired
-    if (new Date(row.expires_at) < new Date()) {
-      await this.query(table).where('email', email).delete();
+    const matchingReset = () => this.query(table).where('email', email).where('token', row.token);
+    if (!(new Date(row.expires_at).getTime() > Date.now())) {
+      await matchingReset().delete();
       return false;
     }
 
-    // Update password
     const user = await this.config.model
       .where(this.config.identifierColumn, email)
       .first();
@@ -855,18 +854,32 @@ export class AuthManager {
     const userId = this.subjectId(user);
     if (userId === null) return false;
 
-    const hashedPassword = await Hash.make(newPassword);
-    await this.config.model
+    const account = this.config.model
       .where(this.primaryKey(), userId)
-      .update({ [this.config.passwordColumn]: hashedPassword });
+      .where(this.config.identifierColumn, email);
+    if (Connection.getConfig(account.getConnectionName?.() ?? this.config.model.connection) !== Connection.getConfig()) {
+      throw new Error('Password resets require the account and tokens on the same database connection.');
+    }
 
-    // Delete all reset tokens for this email
-    await this.query(table).where('email', email).delete();
+    // Hash outside the transaction, then claim the still-live token before changing the account.
+    const hashedPassword = await Hash.make(newPassword);
+    const staleReset = new Error('Password reset no longer applicable.');
+    try {
+      return await Connection.transaction(async () => {
+        const claimed = await matchingReset().where('expires_at', '>', new Date().toISOString()).delete();
+        if (claimed !== 1) throw staleReset;
+        const affected = await account.update({ [this.config.passwordColumn]: hashedPassword });
+        if (affected !== 1) throw staleReset;
 
-    // Revoke all refresh tokens
-    await this.revokeRefreshTokens(userId);
-
-    return true;
+        await this.query(table).where('email', email).delete();
+        await this.revokeRefreshTokens(userId);
+        return true;
+      });
+    } catch (error) {
+      // A normal false return inside the transaction would commit a partially consumed reset.
+      if (error === staleReset) return false;
+      throw error;
+    }
   }
 
   // ── Email Verification ──────────────────────────────────
