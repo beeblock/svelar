@@ -1,0 +1,128 @@
+<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
+  import { authPageHref } from '$lib/shared/components/auth-links.js';
+  import { superForm } from 'sveltekit-superforms';
+  import { zod4Client } from 'sveltekit-superforms/adapters';
+  import { registerSchema } from '$lib/modules/auth/schemas';
+  import { Button, Input, Label, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Alert } from '@beeblock/svelar/ui';
+
+  let { data } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const { form, errors, message, enhance, submitting, delayed } = superForm(data.form, {
+    validators: zod4Client(registerSchema),
+    onUpdated: ({ form: updated }) => {
+      if (!updated.valid) {
+        $form.password = '';
+        $form.password_confirmation = '';
+      }
+    },
+    onError: () => {
+      $form.password = '';
+      $form.password_confirmation = '';
+      $message = 'Unable to submit right now. Please try again.';
+    },
+  });
+</script>
+
+<svelte:head>
+  <title>Create Account | {data.appName}</title>
+</svelte:head>
+
+<div class="flex items-center justify-center min-h-[calc(100vh-200px)]">
+  <Card class="w-full max-w-md">
+    <CardHeader>
+      <p class="text-sm font-medium break-words">{data.appName}</p>
+      <CardTitle>Create Account</CardTitle>
+      <CardDescription>Fill in the details below to get started</CardDescription>
+    </CardHeader>
+
+    <CardContent class="space-y-4">
+      {#if $message}
+        <Alert variant="destructive">
+          <span class="text-sm">{$message}</span>
+        </Alert>
+      {/if}
+
+      <form method="POST" {@attach fromAction(enhance)} novalidate class="space-y-4">
+        <div class="space-y-2">
+          <Label for="name">Name</Label>
+          <Input
+            id="name"
+            name="name"
+            type="text"
+            placeholder="Your name"
+            bind:value={$form.name}
+            aria-invalid={$errors.name ? 'true' : undefined}
+            disabled={$submitting}
+          />
+          {#if $errors.name}
+            <p class="text-sm text-red-600">{$errors.name[0]}</p>
+          {/if}
+        </div>
+
+        <div class="space-y-2">
+          <Label for="email">Email</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            bind:value={$form.email}
+            aria-invalid={$errors.email ? 'true' : undefined}
+            disabled={$submitting}
+          />
+          {#if $errors.email}
+            <p class="text-sm text-red-600">{$errors.email[0]}</p>
+          {/if}
+        </div>
+
+        <div class="space-y-2">
+          <Label for="password">Password</Label>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="new-password"
+            placeholder="At least 8 characters"
+            bind:value={$form.password}
+            aria-invalid={$errors.password ? 'true' : undefined}
+            disabled={$submitting}
+          />
+          {#if $errors.password}
+            <p class="text-sm text-red-600">{$errors.password[0]}</p>
+          {/if}
+        </div>
+
+        <div class="space-y-2">
+          <Label for="password_confirmation">Confirm Password</Label>
+          <Input
+            id="password_confirmation"
+            name="password_confirmation"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Repeat your password"
+            bind:value={$form.password_confirmation}
+            aria-invalid={$errors.password_confirmation ? 'true' : undefined}
+            disabled={$submitting}
+          />
+          {#if $errors.password_confirmation}
+            <p class="text-sm text-red-600">{$errors.password_confirmation[0]}</p>
+          {/if}
+        </div>
+
+        <Button type="submit" class="w-full" disabled={$submitting}>
+          {$delayed ? 'Creating account...' : 'Create Account'}
+        </Button>
+      </form>
+    </CardContent>
+
+    <CardFooter class="border-t pt-6">
+      <p class="text-sm text-center w-full text-muted-foreground">
+        Already have an account?
+        <a href={authPageHref('/login', data.redirectTo)} class="font-medium text-brand hover:underline">Sign in</a>
+      </p>
+    </CardFooter>
+  </Card>
+</div>

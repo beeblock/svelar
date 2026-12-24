@@ -1,0 +1,5 @@
+// svelar:public - read-only deployment eligibility; no HTTP control operations.
+import { DeploymentController } from '@beeblock/svelar/deployment';
+import '../../../app.js';
+const controller = new DeploymentController();
+export const GET = controller.handle('traffic');

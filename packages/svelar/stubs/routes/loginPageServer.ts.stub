@@ -1,0 +1,75 @@
+import type { Actions, PageServerLoad } from './$types';
+import { fail, redirect } from '@sveltejs/kit';
+import { superValidate, message } from 'sveltekit-superforms';
+import { zod4 } from 'sveltekit-superforms/adapters';
+import { ThrottleMiddleware } from '@beeblock/svelar/middleware';
+import { authFailurePresentation } from '@beeblock/svelar/auth';
+import { loginSchema } from '$lib/modules/auth/schemas';
+import { LoginRequest } from '$lib/modules/auth/LoginRequest';
+import { LoginAction } from '$lib/modules/auth/LoginAction';
+import { authConfig, authRedirect } from '../../app.js';
+
+const loginRequest = new LoginRequest();
+const throttle = new ThrottleMiddleware({
+  maxAttempts: 5,
+  decayMinutes: 1,
+  prefix: 'auth-login',
+  store: process.env.RATE_LIMIT_STORE === 'cache' ? 'cache' : 'memory',
+  cacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
+});
+
+function throttleContext(event: any) {
+  return { event, params: event.params ?? {}, locals: event.locals ?? {} };
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
+  if (locals.user) throw redirect(302, authRedirect(url));
+
+  const form = await superValidate(zod4(loginSchema));
+  return { form, appName: authConfig.appName, otpEnabled: authConfig.otpEnabled, rememberEnabled: authConfig.rememberEnabled,
+    expiredSession: url.searchParams.get('reason') === 'session-expired', emailUnverified: url.searchParams.get('reason') === 'email-unverified',
+    passwordReset: url.searchParams.get('reset') === 'success' };
+};
+
+export const actions: Actions = {
+  default: async (event) => {
+    const { request, locals } = event;
+    const form = await superValidate(request, zod4(loginSchema));
+    const input = { ...form.data };
+    form.data.password = '';
+    if (!await loginRequest.authorize(event)) {
+      return message(form, 'Sign-in is not permitted.', { status: 403 });
+    }
+    const ctx = throttleContext(event);
+    const block = await throttle.check(ctx);
+    if (block.blocked) {
+      return message(form, 'Too many attempts. Please try again later.', { status: 429 });
+    }
+
+    if (!form.valid) {
+      await throttle.hit(ctx);
+      return fail(400, { form });
+    }
+
+    const dto = loginRequest.passedValidation(input);
+    if (dto.remember && !authConfig.rememberEnabled) return message(form, 'Persistent sign-in is unavailable.', { status: 422 });
+    const result = await new LoginAction({ auth: locals.auth, session: locals.session }).run(dto);
+
+    if (!result.success) {
+      await throttle.hit(ctx);
+      const reason = result.reason ?? 'invalid_credentials';
+      const failure = authFailurePresentation(reason);
+      const messages = {
+        invalid_credentials: 'Invalid email or password.', session_expired: 'Your session expired. Sign in again.',
+        account_disabled: 'This account is disabled.', account_locked: 'This account is temporarily locked.',
+        email_unverified: 'Verify your email before signing in.', temporarily_unavailable: 'Sign-in is temporarily unavailable. Please retry.',
+        rate_limited: 'Too many attempts. Please try again later.', provider_unavailable: 'This sign-in provider is temporarily unavailable.',
+      };
+      return message(form, messages[reason], { status: result.status ?? failure.status });
+    }
+
+    await throttle.clear(ctx);
+
+    throw redirect(303, authRedirect(event.url));
+  },
+};

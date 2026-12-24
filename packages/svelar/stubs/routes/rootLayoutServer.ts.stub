@@ -1,0 +1,22 @@
+import type { ServerLoadEvent } from '@sveltejs/kit';
+import { capabilityAccess, resolveCapabilityInput } from '$lib/shared/permissions/access.server.js';
+import { auth, authRedirect } from '../app.js';
+
+export async function load(event: ServerLoadEvent) {
+  const user = event.locals.user;
+
+  return {
+    user: user
+      ? {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role ?? 'user',
+        }
+      : null,
+    sessionActivity: user ? event.locals.session.getActivityStatus() : null,
+    canOperate: !!user && await capabilityAccess.can('screen.operations.view', resolveCapabilityInput(event)),
+    authPresentation: auth.presentation(),
+    redirectTo: authRedirect(event.url),
+  };
+}

@@ -1,0 +1,358 @@
+/**
+ * Svelar Application Bootstrap
+ *
+ * Configures database, hashing, auth, cache, queue, audit, API keys,
+ * webhooks, teams, uploads, email templates, feature flags, PDF, and scheduling.
+ * This runs once when the server starts.
+ */
+
+import { Connection, databaseConfig } from '@beeblock/svelar/database';
+import { container } from '@beeblock/svelar/container';
+import { config } from '@beeblock/svelar/config';
+import { Hash } from '@beeblock/svelar/hashing';
+import { AuthManager } from '@beeblock/svelar/auth';
+import { Cache, type CacheConfig } from '@beeblock/svelar/cache';
+import { Queue } from '@beeblock/svelar/queue';
+import { JobMonitor } from '@beeblock/svelar/queue/JobMonitor';
+import { Audit } from '@beeblock/svelar/audit';
+import { Log } from '@beeblock/svelar/logging';
+import { Search } from '@beeblock/svelar/search';
+import { ApiKeys } from '@beeblock/svelar/api-keys';
+import { Webhooks, WebhookInbox } from '@beeblock/svelar/webhooks';
+import { BackgroundOperation } from '@beeblock/svelar/operations';
+	import { Teams } from '@beeblock/svelar/teams';
+	import { EmailTemplates } from '@beeblock/svelar/email-templates';
+	import { Mailer } from '@beeblock/svelar/mail';
+	import { Uploads } from '@beeblock/svelar/uploads';
+import { Features } from '@beeblock/svelar/feature-flags';
+import { PDF } from '@beeblock/svelar/pdf';
+import { configureDashboard } from '@beeblock/svelar/dashboard';
+import { Broadcast } from '@beeblock/svelar/broadcasting';
+import { Permissions } from '@beeblock/svelar/permissions';
+import { DeploymentRuntime } from '@beeblock/svelar/deployment';
+import { createDashboardProviders, dashboardAuthorization } from './lib/modules/admin/DashboardProvidersService.js';
+import { permissionManifest } from './lib/shared/permissions/manifest.js';
+import { createScheduler } from './lib/shared/scheduler/index.js';
+import { User } from './lib/modules/auth/User.js';
+import { UserRepository } from './lib/modules/auth/UserRepository.js';
+import { EventServiceProvider } from './lib/shared/providers/EventServiceProvider.js';
+import './lib/modules/auth/gates.js';
+
+await config.loadFromDirectory('config');
+Permissions.registerManifest(permissionManifest);
+
+// ── Database ───────────────────────────────────────────────
+Connection.configure(databaseConfig(config.get('database')));
+
+// ── Hashing (scrypt, zero dependencies) ───────────────────
+// The same database backend is configured in web, worker and scheduler bootstrap.
+Log.configure({
+  default: config.get('logging.default', 'console'),
+  channels: config.get('logging.channels', { console: { driver: 'console', level: 'info', format: 'json' } }),
+  viewer: {
+    driver: config.get('logging.viewer.driver', process.env.LOG_VIEWER_DRIVER === 'memory' ? 'memory' : 'database'),
+    retentionSeconds: config.get('logging.viewer.retentionSeconds', Number(process.env.LOG_RETENTION_SECONDS ?? 2592000)),
+    pruneBatchSize: config.get('logging.viewer.pruneBatchSize', Number(process.env.LOG_PRUNE_BATCH_SIZE ?? 1000)),
+    pruneMaxBatches: config.get('logging.viewer.pruneMaxBatches', Number(process.env.LOG_PRUNE_MAX_BATCHES ?? 100)),
+    tailIntervalMs: config.get('logging.viewer.tailIntervalMs', Number(process.env.LOG_TAIL_INTERVAL_MS ?? 1000)),
+    onTailError: () => console.error('Shared log tail unavailable; check database connectivity.'),
+  },
+});
+
+Hash.configure({ driver: 'scrypt' });
+
+// ── Auth (session-based with password reset, email verification, OTP) ──
+export const auth = new AuthManager({
+  guard: config.get('auth.guard', 'session'),
+  model: User,
+  jwt: {
+    secret: config.get('auth.jwt.secret', process.env.JWT_SECRET ?? process.env.APP_KEY),
+  },
+  appUrl: config.get('app.url', process.env.APP_URL ?? 'http://localhost:5173'),
+  appName: config.get('app.name', process.env.APP_NAME ?? 'Svelar'),
+  eligibility: {
+    disabledAtColumn: config.get('auth.eligibility.disabledAtColumn', 'disabled_at'),
+    lockedUntilColumn: config.get('auth.eligibility.lockedUntilColumn', 'locked_until'),
+    requireVerifiedEmail: config.get('auth.emailVerification.required', process.env.AUTH_EMAIL_VERIFICATION_REQUIRED === 'true') === true,
+    ...config.get('auth.eligibility', {}),
+  },
+  presentation: {
+    brand: config.get('auth.brand', {}),
+    providers: config.get('auth.providers', []),
+  },
+});
+
+// ── Cache ─────────────────────────────────────────────────
+container.instance('auth', auth);
+
+const cacheConfig: CacheConfig = {
+  default: config.get('cache.default', process.env.CACHE_DRIVER ?? 'memory'),
+  stores: {
+    memory: {
+      driver: 'memory',
+      ttl: config.get('cache.stores.memory.ttl', undefined),
+    },
+    file: {
+      driver: 'file',
+      path: config.get('cache.stores.file.path', 'storage/cache'),
+      ttl: config.get('cache.stores.file.ttl', undefined),
+    },
+    redis: {
+      driver: 'redis',
+      url: config.get('cache.stores.redis.url', process.env.REDIS_URL),
+      host: config.get('cache.stores.redis.host', process.env.REDIS_HOST ?? 'localhost'),
+      port: config.get('cache.stores.redis.port', Number(process.env.REDIS_PORT ?? 6379)),
+      password: config.get('cache.stores.redis.password', process.env.REDIS_PASSWORD),
+      db: config.get('cache.stores.redis.db', Number(process.env.REDIS_DB ?? 0)),
+      prefix: config.get('cache.stores.redis.prefix', 'svelar_cache:'),
+      ttl: config.get('cache.stores.redis.ttl', undefined),
+      connectTimeoutMs: config.get('cache.stores.redis.connectTimeoutMs', 2000),
+      commandTimeoutMs: config.get('cache.stores.redis.commandTimeoutMs', 2000),
+    },
+  },
+};
+Cache.configure(cacheConfig);
+
+// ── Queue ─────────────────────────────────────────────────
+const queueConnections: Record<string, any> = {
+  sync: { driver: 'sync' },
+  memory: { driver: 'memory' },
+  database: {
+    driver: 'database',
+    table: config.get('queue.connections.database.table', 'svelar_jobs'),
+  },
+  redis: {
+    driver: 'redis',
+    url: config.get('queue.connections.redis.url', process.env.REDIS_URL),
+    host: config.get('queue.connections.redis.host', process.env.REDIS_HOST ?? 'localhost'),
+    port: config.get('queue.connections.redis.port', Number(process.env.REDIS_PORT ?? 6379)),
+    password: config.get('queue.connections.redis.password', process.env.REDIS_PASSWORD),
+    db: config.get('queue.connections.redis.db', Number(process.env.REDIS_DB ?? 0)),
+    prefix: config.get('queue.connections.redis.prefix', 'svelar'),
+  },
+};
+const queueConfig = {
+  default: config.get('queue.default', process.env.QUEUE_DRIVER ?? 'sync'),
+  connections: queueConnections,
+};
+Queue.configure(queueConfig);
+JobMonitor.configure({ driver: queueConfig.connections[queueConfig.default]?.driver ?? queueConfig.default, ...queueConfig });
+
+// Durable search intent uses the model database and is retried by workers/scheduler.
+if (process.env.MEILISEARCH_HOST) {
+  Search.configure({
+    host: config.get('search.host', process.env.MEILISEARCH_HOST),
+    apiKey: config.get('search.apiKey', process.env.MEILISEARCH_KEY),
+    indexPrefix: config.get('search.indexPrefix', process.env.SEARCH_INDEX_PREFIX ?? ''),
+    syncDriver: 'outbox',
+  });
+}
+
+// ── Audit Logging ─────────────────────────────────────────
+Audit.configure({ driver: 'database', table: 'audit_logs', enabled: true });
+
+// ── API Keys ──────────────────────────────────────────────
+ApiKeys.configure({ driver: 'database', prefix: 'sk_' });
+
+// ── Webhooks ──────────────────────────────────────────────
+Webhooks.configure({ driver: 'database', maxAttempts: 5 });
+WebhookInbox.configure({ driver: 'database' });
+
+// ── Teams ─────────────────────────────────────────────────
+Teams.configure({ driver: 'database' });
+
+// ── Uploads ───────────────────────────────────────────────
+Uploads.configure({ driver: 'database', maxFileSize: 10 * 1024 * 1024 });
+
+// ── Email Templates ──────────────────────────────────────
+EmailTemplates.configure({ driver: 'database' });
+EmailTemplates.registerDefaults();
+
+// ── Broadcasting (SSE) ────────────────────────────────────
+Broadcast.configure({
+  default: 'sse',
+  drivers: {
+    sse: { driver: 'sse', ...(process.env.BROADCAST_BACKPLANE === 'redis' ? { backplane: {
+      driver: 'redis' as const,
+      url: process.env.REDIS_URL ?? (() => {
+        const url = new URL('redis://localhost');
+        url.hostname = process.env.REDIS_HOST ?? 'localhost';
+        url.port = process.env.REDIS_PORT ?? '6379';
+        url.password = process.env.REDIS_PASSWORD ?? '';
+        url.pathname = '/' + (process.env.REDIS_DB ?? '0');
+        return url.toString();
+      })(),
+      channel: process.env.BROADCAST_CHANNEL ?? 'svelar:broadcast',
+    } } : {}) },
+  },
+});
+
+// Channel authorization — private-user-{id} for per-user channels
+Broadcast.channel('private-user-{id}', async (user: any, params: any) => {
+  return user && String(user.id) === params.id;
+});
+
+Broadcast.channel('private-operations.{hash}', async (user: any, params: any) => {
+  if (!user) return false;
+  try { return BackgroundOperation.currentChannel() === 'private-operations.' + params.hash; }
+  catch { return false; }
+});
+
+// Presence channel for admin dashboard
+Broadcast.channel('presence-admin', async (user: any) => {
+  if (!user || user.role !== 'admin') return false;
+  return { id: user.id, name: user.name };
+});
+
+	// ── Feature Flags ────────────────────────────────────────
+	Features.configure({ driver: 'database' });
+
+	// ── Mail ─────────────────────────────────────────────────
+	const mailDefault = config.get('mail.default', config.get('mail.driver', process.env.MAIL_DRIVER ?? 'log'));
+	Mailer.configure({
+	  default: mailDefault,
+	  from: {
+	    address: config.get('mail.from.address', process.env.MAIL_FROM ?? 'hello@example.com'),
+	    name: config.get('mail.from.name', process.env.MAIL_FROM_NAME ?? process.env.APP_NAME ?? 'Svelar'),
+	  },
+	  mailers: {
+	    log: { driver: 'log' },
+	    null: { driver: 'null' },
+	    smtp: {
+	      driver: 'smtp',
+	      host: config.get('mail.mailers.smtp.host', config.get('mail.smtp.host', process.env.MAIL_HOST ?? process.env.SMTP_HOST ?? 'localhost')),
+	      port: Number(config.get('mail.mailers.smtp.port', config.get('mail.smtp.port', process.env.MAIL_PORT ?? process.env.SMTP_PORT ?? 587))),
+	      secure: config.get('mail.mailers.smtp.secure', config.get('mail.smtp.secure', process.env.MAIL_SECURE === 'true')),
+	      auth: {
+	        user: config.get('mail.mailers.smtp.auth.user', config.get('mail.smtp.user', process.env.MAIL_USER ?? process.env.SMTP_USER ?? '')),
+	        pass: config.get('mail.mailers.smtp.auth.pass', config.get('mail.smtp.password', process.env.MAIL_PASSWORD ?? process.env.SMTP_PASSWORD ?? '')),
+	      },
+	    },
+	    postmark: {
+	      driver: 'postmark',
+	      apiToken: config.get('mail.mailers.postmark.apiToken', process.env.POSTMARK_API_TOKEN ?? ''),
+	      messageStream: config.get('mail.mailers.postmark.messageStream', process.env.POSTMARK_MESSAGE_STREAM ?? 'outbound'),
+	      endpoint: config.get('mail.mailers.postmark.endpoint', process.env.POSTMARK_ENDPOINT),
+	    },
+	    resend: {
+	      driver: 'resend',
+	      apiKey: config.get('mail.mailers.resend.apiKey', process.env.RESEND_API_KEY ?? ''),
+	      endpoint: config.get('mail.mailers.resend.endpoint', process.env.RESEND_ENDPOINT),
+	    },
+	    mailtrap: {
+	      driver: 'mailtrap',
+	      apiToken: config.get('mail.mailers.mailtrap.apiToken', process.env.MAILTRAP_API_TOKEN ?? ''),
+	      endpoint: config.get('mail.mailers.mailtrap.endpoint', process.env.MAILTRAP_ENDPOINT),
+	    },
+	  },
+	});
+
+	// ── PDF ─────────────────────────────────────────────────
+const pdfDriver = config.get('pdf.driver', process.env.PDF_DRIVER ?? 'pdfkit') as 'pdfkit' | 'gotenberg';
+const parseDurationMs = (value: unknown, fallback: number): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return fallback;
+
+  const match = value.trim().match(/^(\d+)(ms|s|m)?$/);
+  if (!match) return fallback;
+
+  const amount = Number(match[1]);
+  const unit = match[2] ?? 'ms';
+  if (unit === 'm') return amount * 60_000;
+  if (unit === 's') return amount * 1_000;
+  return amount;
+};
+
+PDF.configure({
+  driver: pdfDriver,
+  gotenberg: {
+    url: config.get('pdf.gotenberg.url', process.env.GOTENBERG_URL ?? 'http://localhost:3000'),
+    timeout: parseDurationMs(config.get('pdf.gotenberg.timeout', process.env.GOTENBERG_TIMEOUT ?? '60s'), 60_000),
+  },
+});
+
+// ── Dashboard ─────────────────────────────────────────────
+configureDashboard({ enabled: true, prefix: '/admin', providers: createDashboardProviders({
+  cacheStores: Object.entries(cacheConfig.stores).map(([name, store]) => ({ name, driver: store.driver })),
+}), authorize: dashboardAuthorization });
+
+// ── Scheduler ─────────────────────────────────────────────
+export const scheduler = createScheduler();
+
+// ── Job Registration ──────────────────────────────────────
+import { SendWelcomeEmail } from './lib/shared/jobs/SendWelcomeEmail.js';
+import { DailyDigestJob } from './lib/shared/jobs/DailyDigestJob.js';
+import { ExportDataJob } from './lib/shared/jobs/ExportDataJob.js';
+
+Queue.registerAll([SendWelcomeEmail, DailyDigestJob, ExportDataJob]);
+
+// ── Events (boot listeners + observers) ──────────────────
+const esp = new EventServiceProvider(container);
+await esp.boot();
+
+// ── Auth Feature Toggles ─────────────────────────────────
+export const authConfig = {
+  appName: config.get('app.name', process.env.APP_NAME ?? 'Svelar'),
+  otpEnabled: config.get('auth.otp.enabled', process.env.AUTH_OTP_ENABLED === 'true') === true,
+  emailVerificationRequired: config.get('auth.emailVerification.required', process.env.AUTH_EMAIL_VERIFICATION_REQUIRED === 'true') === true,
+  rememberEnabled: Number(process.env.SESSION_REMEMBER_LIFETIME ?? 604800) > 0,
+};
+
+export function authRedirect(url: URL): string {
+  const localPath = (target: unknown): string | null => {
+    if (typeof target !== 'string' || !target.startsWith('/')) return null;
+    try {
+      const decoded = decodeURIComponent(target);
+      if (decoded.startsWith('//') || [...decoded].some((char) => {
+        const code = char.charCodeAt(0);
+        return code < 32 || code === 127 || code === 92;
+      })) return null;
+      const destination = new URL(target, url.origin);
+      if (destination.origin !== url.origin || destination.pathname.startsWith('//')) return null;
+      return destination.pathname + destination.search + destination.hash;
+    } catch {
+      return null;
+    }
+  };
+
+  return localPath(url.searchParams.get('redirectTo'))
+    ?? localPath(config.get('auth.redirectTo', '/dashboard'))
+    ?? '/dashboard';
+}
+
+// Readiness proves configured dependencies, not merely that the HTTP process exists.
+DeploymentRuntime.configure({ checks: {
+  database: async (signal) => { await new UserRepository().probe(); return !signal.aborted; },
+  cache: async (signal) => { await Cache.get('svelar:readiness'); return !signal.aborted; },
+  queue: async (signal) => {
+    const adapter = Queue.adapter('default', queueConfig.default);
+    if (adapter.capabilities.shared) await adapter.counts();
+    return !signal.aborted;
+  },
+  realtime: async (signal) => { await Broadcast.ready(); return !signal.aborted; },
+} });
+DeploymentRuntime.ready();
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {
+  DeploymentRuntime.beginDrain();
+  void Broadcast.drain().catch(() => console.error('Svelar realtime drain failed.'));
+});
+// adapter-node emits this only after HTTP drain: never disconnect the DB on SIGTERM.
+process.once('sveltekit:shutdown', () => {
+  void (async () => {
+    const failures: Error[] = [];
+    for (const [name, close] of [
+      ['scheduler', () => scheduler.stop()],
+      ['queue', () => Queue.stop()],
+      ['broadcast', () => Broadcast.drain()],
+      ['cache', () => Cache.close()],
+      ['database', () => Connection.disconnect()],
+    ] as const) {
+      try { await close(); }
+      catch (cause) { failures.push(new Error(name, { cause })); }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Svelar shutdown cleanup failed.');
+  })().catch((error: AggregateError) => console.error('Svelar shutdown cleanup failed:', error.errors.map((failure: Error) => failure.message).join(', ')));
+});
+
+export { Connection, Hash, Broadcast };

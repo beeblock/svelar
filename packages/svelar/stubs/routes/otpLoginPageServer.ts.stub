@@ -1,0 +1,107 @@
+import type { Actions, PageServerLoad } from './$types';
+import { fail, redirect } from '@sveltejs/kit';
+import { superValidate, message } from 'sveltekit-superforms';
+import { zod4 } from 'sveltekit-superforms/adapters';
+import { ThrottleMiddleware } from '@beeblock/svelar/middleware';
+import { otpRequestSchema, otpVerifySchema } from '$lib/modules/auth/schemas';
+import { OtpSendRequest } from '$lib/modules/auth/OtpSendRequest';
+import { OtpVerifyRequest } from '$lib/modules/auth/OtpVerifyRequest';
+import { SendOtpAction } from '$lib/modules/auth/SendOtpAction';
+import { VerifyOtpAction } from '$lib/modules/auth/VerifyOtpAction';
+import { authConfig, authRedirect } from '../../app.js';
+import { authPageHref } from '$lib/shared/components/auth-links.js';
+
+const sendRequest = new OtpSendRequest();
+const verifyRequest = new OtpVerifyRequest();
+
+const sendThrottle = new ThrottleMiddleware({
+  maxAttempts: 3,
+  decayMinutes: 2,
+  prefix: 'auth-otp-send',
+  store: process.env.RATE_LIMIT_STORE === 'cache' ? 'cache' : 'memory',
+  cacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
+});
+const verifyThrottle = new ThrottleMiddleware({
+  maxAttempts: 5,
+  decayMinutes: 5,
+  prefix: 'auth-otp-verify',
+  store: process.env.RATE_LIMIT_STORE === 'cache' ? 'cache' : 'memory',
+  cacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
+});
+
+function throttleContext(event: any) {
+  return { event, params: event.params ?? {}, locals: event.locals ?? {} };
+}
+
+function otpFailure(form: any, text: string, status: 400 | 401 | 403 | 422 | 429 | 503, codeSent = false) {
+  message(form, text, { status });
+  return fail(status, { [codeSent ? 'verifyForm' : 'requestForm']: form, codeSent, email: form.data.email });
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
+  if (!authConfig.otpEnabled) throw redirect(302, authPageHref('/login', authRedirect(url)));
+  if (locals.user) throw redirect(302, authRedirect(url));
+
+  const requestForm = await superValidate(zod4(otpRequestSchema), { id: 'otp-request' });
+  const verifyForm = await superValidate(zod4(otpVerifySchema), { id: 'otp-verify' });
+  return { requestForm, verifyForm, appName: authConfig.appName };
+};
+
+export const actions: Actions = {
+  send: async (event) => {
+    const { request } = event;
+    const form = await superValidate(request, zod4(otpRequestSchema), { id: 'otp-request' });
+    if (!authConfig.otpEnabled || !await sendRequest.authorize(event)) {
+      return otpFailure(form, 'Code sign-in is disabled.', 403);
+    }
+    const ctx = throttleContext(event);
+    const block = await sendThrottle.check(ctx);
+    if (block.blocked) {
+      return otpFailure(form, 'Too many attempts. Please try again later.', 429);
+    }
+
+    if (!form.valid) {
+      await sendThrottle.hit(ctx);
+      return fail(400, { requestForm: form });
+    }
+
+    await sendThrottle.hit(ctx);
+    const dto = sendRequest.passedValidation(form.data);
+    const result = await new SendOtpAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    if (!result.success) return otpFailure(form, result.error ?? 'Code sign-in is unavailable.', result.status ?? 503);
+
+    const verifyForm = await superValidate({ email: dto.email }, zod4(otpVerifySchema), { id: 'otp-verify', errors: false });
+    return { requestForm: form, verifyForm, codeSent: true, email: dto.email };
+  },
+
+  verify: async (event) => {
+    const { request, locals } = event;
+    const form = await superValidate(request, zod4(otpVerifySchema), { id: 'otp-verify' });
+    const input = { ...form.data };
+    form.data.code = '';
+    if (!authConfig.otpEnabled || !await verifyRequest.authorize(event)) {
+      return otpFailure(form, 'Code sign-in is disabled.', 403, true);
+    }
+    const ctx = throttleContext(event);
+    const block = await verifyThrottle.check(ctx);
+    if (block.blocked) {
+      return otpFailure(form, 'Too many attempts. Please try again later.', 429, true);
+    }
+
+    if (!form.valid) {
+      await verifyThrottle.hit(ctx);
+      return fail(400, { verifyForm: form, codeSent: true, email: form.data.email });
+    }
+
+    const dto = verifyRequest.passedValidation(input);
+    const result = await new VerifyOtpAction({ auth: locals.auth, session: locals.session }).run(dto);
+
+    if (!result.success) {
+      await verifyThrottle.hit(ctx);
+      return otpFailure(form, result.error ?? 'Invalid or expired code. Please try again.', result.status ?? 401, true);
+    }
+
+    await verifyThrottle.clear(ctx);
+    throw redirect(303, authRedirect(event.url));
+  },
+};

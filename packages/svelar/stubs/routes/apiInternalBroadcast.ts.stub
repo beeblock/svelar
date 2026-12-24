@@ -1,0 +1,5 @@
+// svelar:public - the controller verifies the server-only internal credential.
+import { BroadcastingController } from '@beeblock/svelar/broadcasting';
+
+const controller = new BroadcastingController();
+export const POST = controller.handle('publish');

@@ -1,0 +1,18 @@
+import type { PageServerLoad } from './$types';
+import { FormValidationError } from '@beeblock/svelar/routing';
+import { VerifyEmailRequest } from '$lib/modules/auth/VerifyEmailRequest';
+import { VerifyEmailAction } from '$lib/modules/auth/VerifyEmailAction';
+import { authConfig } from '../../app.js';
+
+export const load: PageServerLoad = async (event) => {
+  let dto;
+  try { dto = await VerifyEmailRequest.validate(event); }
+  catch (error) {
+    if (!(error instanceof FormValidationError)) throw error;
+    return { success: false, message: 'Invalid verification link.', appName: authConfig.appName };
+  }
+  const result = await new VerifyEmailAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+  return { success: result.success,
+    message: result.success ? 'Your email has been verified!' : 'Invalid or expired verification link. Please request a new one.',
+    appName: authConfig.appName };
+};

@@ -1,0 +1,19 @@
+import { FormRequest } from '@beeblock/svelar/routing';
+import type { RequestEvent } from '@beeblock/svelar/routing';
+import { config } from '@beeblock/svelar/config';
+import { otpVerifySchema, type OtpVerifyInput } from '$lib/modules/auth/schemas.js';
+import { OtpVerifyDto } from '$lib/modules/auth/OtpVerifyDto.js';
+
+export class OtpVerifyRequest extends FormRequest<typeof otpVerifySchema, OtpVerifyDto> {
+  rules() {
+    return otpVerifySchema;
+  }
+
+  authorize(_event: RequestEvent): boolean {
+    return config.get('auth.otp.enabled', process.env.AUTH_OTP_ENABLED === 'true') === true;
+  }
+
+  passedValidation(data: OtpVerifyInput): OtpVerifyDto {
+    return new OtpVerifyDto(data);
+  }
+}

@@ -1,0 +1,25 @@
+import { Notification, type NotificationChannel } from '@beeblock/svelar/notifications';
+import type { User } from '$lib/modules/auth/User.js';
+
+export class WelcomeNotification extends Notification {
+  user: User;
+
+  constructor(user: User) {
+    super();
+    this.user = user;
+  }
+
+  channels(): NotificationChannel[] {
+    return ['database'];
+  }
+
+  toDatabase() {
+    return {
+      type: 'welcome',
+      data: {
+        message: `Welcome to ${process.env.APP_NAME ?? 'Svelar'}, ${this.user.name}!`,
+        userId: this.user.id,
+      },
+    };
+  }
+}

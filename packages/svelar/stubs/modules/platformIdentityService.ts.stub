@@ -1,0 +1,11 @@
+import type { CapabilityPrincipal } from '@beeblock/svelar/permissions';
+import { UserRepository } from '$lib/modules/auth/UserRepository.js';
+
+const repository = new UserRepository();
+
+// Platform identity is checked against the current persisted account, not editable tenant roles or captured job flags.
+export async function verifyPlatformOwner(principal: CapabilityPrincipal): Promise<boolean> {
+  if (principal.kind !== 'user' || principal.modelType !== 'User') return false;
+  const user = await repository.findById(principal.modelId);
+  return user?.getAttribute('role') === 'admin';
+}

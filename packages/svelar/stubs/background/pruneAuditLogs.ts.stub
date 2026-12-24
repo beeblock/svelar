@@ -1,0 +1,17 @@
+import { ScheduledTask } from '@beeblock/svelar/scheduler';
+import { Audit } from '@beeblock/svelar/audit';
+
+export default class PruneAuditLogs extends ScheduledTask {
+  name = 'prune-audit-logs';
+
+  schedule() {
+    return this.weeklyOn(0, '02:00');
+  }
+
+  async handle(): Promise<void> {
+    const ninetyDaysAgo = Date.now() - (90 * 24 * 60 * 60 * 1000);
+
+    const pruned = await Audit.pruneBefore(ninetyDaysAgo);
+    console.log(`[PruneAuditLogs] Pruned ${pruned} audit logs older than 90 days`);
+  }
+}

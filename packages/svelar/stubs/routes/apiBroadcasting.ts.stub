@@ -1,0 +1,5 @@
+// svelar:public - private/presence subscriptions still require channel authorization.
+import { BroadcastingController } from '@beeblock/svelar/broadcasting';
+
+const controller = new BroadcastingController();
+export const GET = controller.handle('stream');

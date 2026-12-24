@@ -1,0 +1,149 @@
+<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
+  import { authPageHref } from '$lib/shared/components/auth-links.js';
+  import { superForm } from 'sveltekit-superforms';
+  import { zod4Client } from 'sveltekit-superforms/adapters';
+  import { otpRequestSchema, otpVerifySchema } from '$lib/modules/auth/schemas';
+  import { Button, Input, Label, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Alert } from '@beeblock/svelar/ui';
+
+  let { data, form: actionData } = $props();
+
+  // Two-step form: request code, then verify code
+  // svelte-ignore state_referenced_locally
+  let codeSent = $state(actionData?.codeSent ?? false);
+  // svelte-ignore state_referenced_locally
+  let email = $state(actionData?.email ?? '');
+
+  // svelte-ignore state_referenced_locally
+  const { form: requestForm, errors: requestErrors, enhance: requestEnhance, submitting: requestSubmitting, delayed: requestDelayed, message: requestMessage } = superForm(actionData?.requestForm ?? data.requestForm, {
+    validators: zod4Client(otpRequestSchema),
+    // The send result includes both forms; reloading would overwrite the verification code.
+    invalidateAll: false,
+    onResult: ({ result }) => {
+      if (result.type === 'success' && result.data?.codeSent) {
+        codeSent = true;
+        email = result.data.email;
+        $verifyForm.email = email;
+      }
+    },
+    onError: () => {
+      $requestMessage = 'Unable to send a code right now. Please try again.';
+    },
+  });
+
+  // svelte-ignore state_referenced_locally
+  const { form: verifyForm, errors: verifyErrors, enhance: verifyEnhance, submitting: verifySubmitting, delayed: verifyDelayed, message: verifyMessage } = superForm(actionData?.verifyForm ?? data.verifyForm, {
+    validators: zod4Client(otpVerifySchema),
+    onResult: ({ result }) => {
+      const failed = result.type === 'failure' ? result.data?.verifyForm : undefined;
+      if (failed?.id === data.verifyForm.id && failed?.posted === true) $verifyForm.code = '';
+    },
+    onError: () => {
+      $verifyForm.code = '';
+      $verifyMessage = 'Unable to verify the code right now. Please try again.';
+    },
+  });
+</script>
+
+<svelte:head>
+  <title>Sign In with Code | {data.appName}</title>
+</svelte:head>
+
+<div class="flex items-center justify-center min-h-[calc(100vh-200px)]">
+  <Card class="w-full max-w-md">
+    <CardHeader>
+      <p class="text-sm font-medium break-words">{data.appName}</p>
+      <CardTitle>Sign In with Code</CardTitle>
+      <CardDescription>
+        {#if codeSent}
+          Enter the 6-digit code sent to {email}
+        {:else}
+          We'll send a one-time code to your email
+        {/if}
+      </CardDescription>
+    </CardHeader>
+
+    <CardContent class="space-y-4">
+      {#if !codeSent && $requestMessage}
+        <Alert variant="destructive">
+          <span class="text-sm">{$requestMessage}</span>
+        </Alert>
+      {/if}
+
+      {#if codeSent && $verifyMessage}
+        <Alert variant="destructive">
+          <span class="text-sm">{$verifyMessage}</span>
+        </Alert>
+      {/if}
+
+      {#if !codeSent}
+        <form method="POST" action="?/send" {@attach fromAction(requestEnhance)} novalidate class="space-y-4">
+          <div class="space-y-2">
+            <Label for="email">Email</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              bind:value={$requestForm.email}
+              aria-invalid={$requestErrors.email ? 'true' : undefined}
+              disabled={$requestSubmitting}
+            />
+            {#if $requestErrors.email}
+              <p class="text-sm text-red-600">{$requestErrors.email[0]}</p>
+            {/if}
+          </div>
+
+          <Button type="submit" class="w-full" disabled={$requestSubmitting}>
+            {$requestDelayed ? 'Sending...' : 'Send Code'}
+          </Button>
+        </form>
+      {:else}
+        <form method="POST" action="?/verify" {@attach fromAction(verifyEnhance)} novalidate class="space-y-4">
+          <input type="hidden" name="email" value={email} />
+
+          <div class="space-y-2">
+            <Label for="code">Verification Code</Label>
+            <Input
+              id="code"
+              name="code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9]*"
+              maxlength={6}
+              placeholder="000000"
+              bind:value={$verifyForm.code}
+              aria-invalid={$verifyErrors.code ? 'true' : undefined}
+              disabled={$verifySubmitting}
+              class="text-center text-2xl tracking-[0.5em] font-mono"
+            />
+            {#if $verifyErrors.code}
+              <p class="text-sm text-red-600">{$verifyErrors.code[0]}</p>
+            {/if}
+          </div>
+
+          <Button type="submit" class="w-full" disabled={$verifySubmitting}>
+            {$verifyDelayed ? 'Verifying...' : 'Verify & Sign In'}
+          </Button>
+
+          <button
+            type="button"
+            class="w-full text-sm text-muted-foreground hover:text-brand hover:underline"
+            onclick={() => { codeSent = false; email = ''; $verifyForm.code = ''; $verifyMessage = undefined; }}
+          >
+            Use a different email
+          </button>
+        </form>
+      {/if}
+    </CardContent>
+
+    <CardFooter class="border-t pt-6">
+      <p class="text-sm text-center w-full text-muted-foreground">
+        Prefer a password?
+        <a href={authPageHref('/login', data.redirectTo)} class="font-medium text-brand hover:underline">Sign in with password</a>
+      </p>
+    </CardFooter>
+  </Card>
+</div>

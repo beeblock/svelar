@@ -1,0 +1,70 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { apiFetch } from '@beeblock/svelar/http';
+  import OperationTray from '$lib/shared/components/patterns/OperationTray.svelte';
+  import type { OperationSummary } from '$lib/shared/components/patterns/contracts.js';
+  import { Popover, PopoverContent, PopoverTrigger } from '$lib/components/ui/popover/index.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import ListTodo from '@lucide/svelte/icons/list-todo';
+
+  const endpoint = '/api/operations';
+  let operations = $state<OperationSummary[]>([]);
+  let loading = $state(true);
+  let failure = $state('');
+  let active = $state(false);
+  let flight: Promise<void> | null = null;
+  let refetch = false;
+  let stream: EventSource | null = null;
+  let channel = '';
+  const pending = $derived(operations.filter((operation) => ['queued', 'running'].includes(operation.state)).length);
+
+  async function refresh(): Promise<void> {
+    if (!active) return;
+    if (flight) { refetch = true; return flight; }
+    loading = true;
+    flight = (async () => {
+      try {
+        const response = await apiFetch(endpoint, { showToast: false, headers: { 'X-Svelar-Session-Activity': 'false' } });
+        if (!response.ok) throw new Error('Operations unavailable.');
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) throw new Error('Invalid operation response.');
+        if (!active) return;
+        operations = payload.data; failure = '';
+        if (typeof payload.meta?.channel === 'string' && payload.meta.channel !== channel) {
+          stream?.close(); channel = payload.meta.channel;
+          stream = new EventSource('/api/broadcasting/' + encodeURIComponent(channel));
+          stream.addEventListener('operation.changed', () => { void refresh(); });
+        }
+      } catch { if (active) failure = 'Unable to load operations. Please retry.'; }
+      finally { loading = false; }
+    })();
+    try { await flight; }
+    finally {
+      flight = null;
+      if (refetch && active) { refetch = false; void refresh(); }
+    }
+  }
+  async function cancel(id: string) {
+    const response = await apiFetch(endpoint + '/' + encodeURIComponent(id) + '/cancel', { method: 'POST', showToast: false });
+    if (!response.ok) throw new Error('Cancellation unavailable.');
+    await refresh();
+  }
+  onMount(() => {
+    active = true; void refresh();
+    const timer = setInterval(() => { void refresh(); }, 10000);
+    return () => { active = false; clearInterval(timer); stream?.close(); };
+  });
+</script>
+
+<Popover>
+  <PopoverTrigger>
+    {#snippet child({ props })}
+      <Button {...props} variant="ghost" size="icon" title="Operations" aria-label={pending ? 'Operations: ' + pending + ' pending' : 'Operations'}>
+        <ListTodo class="size-4" /><span class="sr-only">{pending} pending</span>
+      </Button>
+    {/snippet}
+  </PopoverTrigger>
+  <PopoverContent align="end" class="w-80 max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto">
+    <OperationTray {operations} {loading} error={failure} onrefresh={refresh} oncancel={cancel} />
+  </PopoverContent>
+</Popover>

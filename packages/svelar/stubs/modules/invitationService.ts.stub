@@ -1,0 +1,42 @@
+import { Service, type ServiceResult } from '@beeblock/svelar/services';
+import { Teams } from '@beeblock/svelar/teams';
+import { InvitationRepository, type InvitationActor } from '$lib/modules/team/InvitationRepository.js';
+import { InvitationResource, type InvitationDetails } from '$lib/modules/team/InvitationResource.js';
+import type { InvitationDto } from '$lib/modules/team/InvitationDto.js';
+
+export interface InvitationView {
+  state: 'pending' | 'expired' | 'accepted' | 'declined' | 'missing' | 'forbidden' | 'changed' | 'authentication_required';
+  invitation: InvitationDetails | null;
+  loginPath?: string;
+}
+export type InvitationResult = ServiceResult<InvitationView> & { status: number };
+
+export class InvitationService extends Service {
+  constructor(private readonly actor: InvitationActor, private readonly invitations = new InvitationRepository()) { super(); }
+  async preview(dto: InvitationDto): Promise<InvitationResult> {
+    const lookup = await this.invitations.lookup(dto.token);
+    if (!lookup) return { ...this.fail('This invitation could not be found.'), status: 404, data: { state: 'missing', invitation: null } };
+    if (lookup.record.email.trim().toLowerCase() !== this.actor.email.trim().toLowerCase()
+      || !Teams.isAssignableRole(lookup.record.role)) {
+      return { ...this.fail('This invitation is not available to this account.'), status: 403, data: { state: 'forbidden', invitation: null } };
+    }
+    const data: InvitationView = { state: lookup.state, invitation: new InvitationResource(lookup).toJSON() };
+    if (lookup.state === 'expired') return { ...this.fail('This invitation has expired.'), status: 410, data };
+    if (lookup.state === 'accepted') return { ...this.fail('This invitation has already been accepted.'), status: 409, data };
+    return { ...this.ok(data), status: 200 };
+  }
+  async accept(dto: InvitationDto): Promise<InvitationResult> { return this.respond(dto, 'accept'); }
+  async decline(dto: InvitationDto): Promise<InvitationResult> { return this.respond(dto, 'decline'); }
+  private async respond(dto: InvitationDto, decision: 'accept' | 'decline'): Promise<InvitationResult> {
+    const preview = await this.preview(dto);
+    if (!preview.success) return preview;
+    const changed = decision === 'accept' ? await this.invitations.accept(dto.token, this.actor) : await this.invitations.decline(dto.token, this.actor);
+    if (!changed) {
+      const current = await this.preview(dto);
+      return current.success ? { ...this.fail('This invitation changed. Refresh before responding.'), status: 409,
+        data: { state: 'changed', invitation: null } } : current;
+    }
+    const data: InvitationView = { state: decision === 'accept' ? 'accepted' : 'declined', invitation: preview.data!.invitation };
+    return { ...this.ok(data), status: 200 };
+  }
+}

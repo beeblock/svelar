@@ -1,0 +1,12 @@
+import { EventServiceProvider as BaseProvider } from '@beeblock/svelar/events';
+import { UserRegistered } from '$lib/modules/auth/UserRegistered.js';
+import { SendWelcomeEmailListener } from '$lib/modules/auth/SendWelcomeEmailListener.js';
+
+export class EventServiceProvider extends BaseProvider {
+  protected listen = {
+    [UserRegistered.name]: [SendWelcomeEmailListener],
+  };
+
+  protected observers = {};
+  protected subscribe = [];
+}

@@ -1,0 +1,13 @@
+import { FormRequest } from '@beeblock/svelar/routing';
+import { registerSchema, type RegisterInput } from '$lib/modules/auth/schemas.js';
+import { RegisterUserDto } from '$lib/modules/auth/RegisterUserDto.js';
+
+export class RegisterRequest extends FormRequest<typeof registerSchema, RegisterUserDto> {
+  rules() {
+    return registerSchema;
+  }
+
+  passedValidation(data: RegisterInput): RegisterUserDto {
+    return new RegisterUserDto(data);
+  }
+}

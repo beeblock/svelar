@@ -1,0 +1,42 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { AuthPresentation } from '@beeblock/svelar/auth';
+  let { presentation, showProviders = false, children }: { presentation: AuthPresentation; showProviders?: boolean; children: Snippet } = $props();
+  const providers = $derived(presentation.providers.filter((provider) => provider.available));
+</script>
+
+<main class={['auth-frame', { illustrated: !!presentation.brand.imageUrl }]} style:--auth-accent={presentation.brand.accentColor ?? '#206052'}>
+  <section class="auth-content" aria-label="Authentication">
+    <header>
+      {#if presentation.brand.logoUrl}<img class="logo" src={presentation.brand.logoUrl} alt={presentation.brand.logoAlt ?? presentation.brand.name} />{/if}
+      <h1>{presentation.brand.title ?? presentation.brand.name}</h1>
+      {#if presentation.brand.description}<p>{presentation.brand.description}</p>{/if}
+    </header>
+    <div class="form-area">{@render children()}</div>
+    {#if showProviders && providers.length}
+      <nav class="providers" aria-label="Other sign-in methods">
+        {#each providers as provider (provider.id)}
+          <a href={provider.loginUrl}>{#if provider.iconUrl}<img src={provider.iconUrl} alt="" />{/if}{provider.label}</a>
+        {/each}
+      </nav>
+    {/if}
+  </section>
+  {#if presentation.brand.imageUrl}<img class="institutional" src={presentation.brand.imageUrl} alt={presentation.brand.imageAlt ?? ''} />{/if}
+</main>
+
+<style>
+  .auth-frame { display: grid; min-height: 100dvh; background: #f6f8fa; color: #20252b; }
+  .auth-content { width: min(100%, 36rem); margin: auto; padding: 2rem 1.25rem; box-sizing: border-box; min-width: 0; }
+  header { margin: 0 auto 1rem; max-width: 28rem; overflow-wrap: anywhere; }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: .75rem 0; }
+  header p { color: #4f5964; font-size: .875rem; line-height: 1.5; }
+  .logo { display: block; width: auto; height: 2.5rem; max-width: 100%; object-fit: contain; }
+  .form-area :global(> div) { min-height: 0; }
+  .form-area :global(button[type="submit"]) { background: var(--auth-accent); }
+  .providers { display: grid; gap: .75rem; max-width: 28rem; margin: 1.5rem auto 0; }
+  .providers a { display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid #b9c5d0; border-radius: 4px; color: #20252b; background: #fff; font-size: .875rem; overflow-wrap: anywhere; }
+  .providers a:focus-visible { outline: 2px solid var(--auth-accent); outline-offset: 3px; }
+  .providers img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
+  .institutional { display: none; }
+  @media (min-width: 960px) { .illustrated { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .institutional { display: block; width: 100%; height: 100dvh; object-fit: cover; } }
+</style>

@@ -1,0 +1,12 @@
+import { QueryBuilder } from '@beeblock/svelar/orm';
+import type { RoleRecord } from '@beeblock/svelar/permissions';
+
+export class RoleRepository {
+  async page(search: string | undefined, limit: number, offset: number, guard: string) {
+    const query = new QueryBuilder<RoleRecord>('roles').where('guard', guard);
+    if (search) query.where('name', 'like', '%' + search + '%');
+    const total = await query.clone().count();
+    const roles = await query.orderBy('name').orderBy('id').limit(limit).offset(offset).get();
+    return { roles, total };
+  }
+}

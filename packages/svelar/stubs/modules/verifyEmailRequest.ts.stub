@@ -1,0 +1,8 @@
+import { FormRequest } from '@beeblock/svelar/routing';
+import { verifyEmailSchema, type VerifyEmailInput } from '$lib/modules/auth/schemas.js';
+import { VerifyEmailDto } from '$lib/modules/auth/VerifyEmailDto.js';
+
+export class VerifyEmailRequest extends FormRequest<typeof verifyEmailSchema, VerifyEmailDto> {
+  rules() { return verifyEmailSchema; }
+  passedValidation(data: VerifyEmailInput): VerifyEmailDto { return new VerifyEmailDto(data); }
+}

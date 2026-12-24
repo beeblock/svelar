@@ -1,0 +1,15 @@
+import { FormRequest, type RequestEvent } from '@beeblock/svelar/routing';
+import { invitationSchema, type InvitationInput } from '$lib/modules/team/invitation.schema.js';
+import { InvitationDto } from '$lib/modules/team/InvitationDto.js';
+
+export class InvitationRequest extends FormRequest<typeof invitationSchema, InvitationDto> {
+  rules() { return invitationSchema; }
+  authorize(event: RequestEvent): boolean {
+    const user = event.locals.user as App.Locals['user'];
+    const id: unknown = (event.locals.auth as App.Locals['auth'])?.id();
+    return !!user && (typeof id === 'string' ? id.trim().length > 0 : typeof id === 'number' && Number.isSafeInteger(id))
+      && typeof user.email === 'string' && user.email.trim().length > 0;
+  }
+  protected async parseBody(event: RequestEvent) { return { token: event.params.token }; }
+  passedValidation(data: InvitationInput): InvitationDto { return new InvitationDto(data); }
+}

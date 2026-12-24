@@ -1,0 +1,176 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
+import { Connection, Migrator, svelarCoreMigrations } from '@beeblock/svelar/database';
+import { AuthManager, SessionActivityController } from '@beeblock/svelar/auth';
+import { Hash } from '@beeblock/svelar/hashing';
+import { createSvelarApp } from '@beeblock/svelar/hooks';
+import { ThrottleMiddleware } from '@beeblock/svelar/middleware';
+import { DatabaseSessionStore } from '@beeblock/svelar/session';
+import { assertDatabaseHas, createRequestEvent, fakeClock, fakeMail, runWithContext, useSvelarTest } from '@beeblock/svelar/testing';
+import UserFactory, { USER_FACTORY_PASSWORD } from '$lib/factories/UserFactory.js';
+import { LoginRequest } from '$lib/modules/auth/LoginRequest.js';
+import { LoginAction } from '$lib/modules/auth/LoginAction.js';
+
+describe('Authentication on an isolated migrated database', () => {
+  // Never import src/app.ts here: its bootstrap owns application/production connections.
+  useSvelarTest({ database: { driver: 'sqlite', filename: ':memory:' }, refreshDatabase: true, migrationsPath: 'src/lib/database/migrations' });
+  beforeEach(async () => { await new Migrator().run(svelarCoreMigrations()); });
+  afterEach(async () => { await Connection.disconnect(); });
+
+  function runtime(throttle?: ThrottleMiddleware) {
+    const auth = new AuthManager({ guard: 'session', model: UserFactory.model(), jwt: { secret: randomBytes(32).toString('hex') },
+      appUrl: 'http://localhost', eligibility: { disabledAtColumn: 'disabled_at', lockedUntilColumn: 'locked_until', requireVerifiedEmail: true } });
+    const store = new DatabaseSessionStore();
+    const app = createSvelarApp({ auth, secret: randomBytes(32).toString('hex'), sessionStore: store,
+      sessionLifetime: 60, sessionIdleLifetime: 60, sessionAbsoluteLifetime: 180,
+      sessionRememberLifetime: 120, sessionRememberAbsoluteLifetime: 300, sessionWarningBefore: 10,
+      middleware: throttle ? [async (context, next) => context.event.request.method === 'POST' ? throttle.handle(context, next) : next()] : [] });
+    return { auth, store, app };
+  }
+
+  function cookieHeader(response: Response, previous = ''): string {
+    const cookies = new Map(previous.split('; ').filter(Boolean).map((value) => [value.slice(0, value.indexOf('=')), value]));
+    for (const header of response.headers.getSetCookie()) {
+      const value = header.split(';')[0];
+      cookies.set(value.slice(0, value.indexOf('=')), value);
+    }
+    return [...cookies.values()].join('; ');
+  }
+
+  async function signIn(environment: ReturnType<typeof runtime>, email: string, password = USER_FACTORY_PASSWORD, remember = false) {
+    const anonymous = await environment.app.handle({ event: createRequestEvent({ url: 'http://localhost/login' }), resolve: async () => new Response('Sign in') });
+    const cookies = cookieHeader(anonymous);
+    const csrf = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/.exec(cookies)?.[1];
+    if (!csrf) throw new Error('Missing anonymous CSRF token');
+    const event = createRequestEvent({ method: 'POST', url: 'http://localhost/login',
+      headers: { cookie: cookies, origin: 'http://localhost', 'x-csrf-token': decodeURIComponent(csrf) }, body: { email, password, remember } });
+    const response = await environment.app.handle({ event, resolve: async () => {
+      const dto = await LoginRequest.validate(event);
+      const result = await new LoginAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+      return Response.json({ success: result.success, reason: result.reason, id: result.data?.getAttribute('id') }, { status: result.status ?? 200 });
+    } });
+    return { response, session: event.locals.session, cookie: cookieHeader(response, cookies) };
+  }
+
+  it('creates real hashed factory credentials and authenticates through request/DTO/action/session', async () => runWithContext({}, async () => {
+    const user = await UserFactory.create();
+    expect(user.password).not.toBe(USER_FACTORY_PASSWORD);
+    expect(await Hash.verify(USER_FACTORY_PASSWORD, user.password)).toBe(true);
+    await assertDatabaseHas('users', { email: user.email });
+    const auth = runtime();
+    const login = await signIn(auth, user.email);
+    expect(login.response.status).toBe(200);
+    expect((await login.response.json()).id).toBe(user.id);
+    expect(login.session.get('auth_user_id')).toBe(user.id);
+    const persisted = await auth.store.read(login.session.id);
+    expect(persisted?.auth_user_id).toBe(user.id);
+    expect(persisted?._svelar_remember).toBe(false);
+  }));
+
+  it('rejects wrong credentials without an authenticated session', async () => runWithContext({}, async () => {
+    const user = await UserFactory.create();
+    const login = await signIn(runtime(), user.email, 'incorrect-fixture-password');
+    expect(login.response.status).toBe(401);
+    expect((await login.response.json()).reason).toBe('invalid_credentials');
+    expect(login.session.get('auth_user_id')).toBeUndefined();
+  }));
+
+  it.each([
+    { patch: { disabled_at: new Date().toISOString() }, reason: 'account_disabled' },
+    { patch: { locked_until: new Date(Date.now() + 3600000).toISOString() }, reason: 'account_locked' },
+    { patch: { email_verified_at: null }, reason: 'email_unverified' },
+  ])('rechecks persisted eligibility: $reason', async ({ patch, reason }) => runWithContext({}, async () => {
+    const user = await UserFactory.create(patch);
+    const login = await signIn(runtime(), user.email);
+    expect(login.response.status).toBe(403);
+    expect((await login.response.json()).reason).toBe(reason);
+    expect(login.session.get('auth_user_id')).toBeUndefined();
+  }));
+
+  it('enforces a failure throttle and recovers only after its real clock window', async (testContext) => runWithContext({}, async () => {
+    const user = await UserFactory.create();
+    await fakeClock(async (clock) => {
+      const throttle = new ThrottleMiddleware({ store: 'memory', maxAttempts: 2, decayMinutes: 1, prefix: 'auth-feature' });
+      const auth = runtime(throttle);
+      const attempt = () => signIn(auth, user.email, 'incorrect-fixture-password');
+      const first = await attempt();
+      expect(first.response.status).toBe(401);
+      expect((await first.response.json()).reason).toBe('invalid_credentials');
+      expect((await attempt()).response.status).toBe(401);
+      expect((await attempt()).response.status).toBe(429);
+      await clock.tick(60001);
+      expect((await attempt()).response.status).toBe(401);
+    }, { testContext });
+  }));
+
+  it('captures password recovery mail, updates the real hash and refuses token replay', async () => runWithContext({}, async () => {
+    const user = await UserFactory.create();
+    const auth = runtime().auth;
+    await fakeMail(async (mail) => {
+      expect(await auth.sendPasswordReset(user.email)).toBe(true);
+      mail.assertSent((record) => record.message.to === user.email);
+      const text = mail.sent()[0].message.text ?? '';
+      const link = text.match(/https?:\/\/[^\s<>]+/)?.[0];
+      if (!link) throw new Error('Missing captured recovery link');
+      const token = new URL(link).searchParams.get('token');
+      if (!token) throw new Error('Missing captured recovery token');
+      const replacement = 'replacement-fixture-password';
+      expect(await auth.resetPassword(token, user.email, replacement)).toBe(true);
+      await user.refresh();
+      expect(await Hash.verify(replacement, user.password)).toBe(true);
+      expect(await auth.resetPassword(token, user.email, replacement)).toBe(false);
+      mail.assertNotSent((record) => record.message.text?.includes(replacement) === true);
+    });
+  }));
+
+  it('verifies the real delivered OTP once and rejects an expired code', async (testContext) => runWithContext({}, async () => {
+    const user = await UserFactory.create();
+    const auth = runtime().auth;
+    await fakeMail(async (mail) => {
+      await fakeClock(async (clock) => {
+        expect(await auth.sendOtp(user.email)).toBe(true);
+        const code = mail.sent()[0].message.text?.match(/\b[0-9]{6}\b/)?.[0];
+        if (!code) throw new Error('Missing captured OTP');
+        expect((await auth.verifyOtp(user.email, code))?.getAttribute('id')).toBe(user.id);
+        expect(await auth.verifyOtp(user.email, code)).toBeNull();
+        expect(await auth.sendOtp(user.email)).toBe(true);
+        const expired = mail.sent()[1].message.text?.match(/\b[0-9]{6}\b/)?.[0];
+        if (!expired) throw new Error('Missing second captured OTP');
+        await clock.tick(600001);
+        expect(await auth.verifyOtp(user.email, expired)).toBeNull();
+      }, { testContext });
+    });
+  }));
+
+  it('persists remember intent and expires the authenticated session at its absolute limit', async (testContext) => runWithContext({}, async () => {
+    const user = await UserFactory.create();
+    await fakeClock(async (clock) => {
+      const auth = runtime();
+      const login = await signIn(auth, user.email, USER_FACTORY_PASSWORD, true);
+      expect(login.response.status).toBe(200);
+      expect(login.session.getActivityStatus()?.remembered).toBe(true);
+      const status = login.session.getActivityStatus();
+      if (!status || status.absoluteExpiresAt === null) throw new Error('Missing absolute session policy');
+      expect(status.absoluteExpiresAt - status.createdAt).toBe(300000);
+      let cookies = login.cookie;
+      for (let renewal = 0; renewal < 3; renewal++) {
+        await clock.tick(90000);
+        const csrf = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/.exec(cookies)?.[1];
+        if (!csrf) throw new Error('Missing session CSRF token');
+        const event = createRequestEvent({ method: 'POST', url: 'http://localhost/api/auth/session', body: {},
+          headers: { cookie: cookies, origin: 'http://localhost', 'x-csrf-token': decodeURIComponent(csrf) } });
+        const response = await auth.app.handle({ event, resolve: new SessionActivityController().handle('renew') });
+        expect(response.status).toBe(200);
+        const renewed = event.locals.session.getActivityStatus();
+        expect(renewed?.absoluteExpiresAt).toBe(status.absoluteExpiresAt);
+        expect(renewed?.expiresAt).toBeLessThanOrEqual(status.absoluteExpiresAt);
+        cookies = cookieHeader(response, cookies);
+      }
+      await clock.tick(30001);
+      const event = createRequestEvent({ url: 'http://localhost/api/auth/me', headers: { cookie: cookies } });
+      await auth.app.handle({ event, resolve: async () => Response.json({ id: event.locals.user?.getAttribute('id') ?? null }) });
+      expect(event.locals.user).toBeNull();
+      expect(await auth.store.read(login.session.id)).toBeNull();
+    }, { testContext });
+  }));
+});

@@ -1,0 +1,88 @@
+import { Controller, FormAuthorizationError, FormValidationError, type RequestEvent } from '@beeblock/svelar/routing';
+import { authFailurePresentation } from '@beeblock/svelar/auth';
+import { RegisterRequest } from '$lib/modules/auth/RegisterRequest.js';
+import { LoginRequest } from '$lib/modules/auth/LoginRequest.js';
+import { ForgotPasswordRequest } from '$lib/modules/auth/ForgotPasswordRequest.js';
+import { ResetPasswordRequest } from '$lib/modules/auth/ResetPasswordRequest.js';
+import { OtpSendRequest } from '$lib/modules/auth/OtpSendRequest.js';
+import { OtpVerifyRequest } from '$lib/modules/auth/OtpVerifyRequest.js';
+import { LogoutRequest } from '$lib/modules/auth/LogoutRequest.js';
+import { VerifyEmailRequest } from '$lib/modules/auth/VerifyEmailRequest.js';
+import { RegisterUserAction } from '$lib/modules/auth/RegisterUserAction.js';
+import { LoginAction } from '$lib/modules/auth/LoginAction.js';
+import { LogoutAction } from '$lib/modules/auth/LogoutAction.js';
+import { ForgotPasswordAction } from '$lib/modules/auth/ForgotPasswordAction.js';
+import { ResetPasswordAction } from '$lib/modules/auth/ResetPasswordAction.js';
+import { SendOtpAction } from '$lib/modules/auth/SendOtpAction.js';
+import { VerifyOtpAction } from '$lib/modules/auth/VerifyOtpAction.js';
+import { VerifyEmailAction } from '$lib/modules/auth/VerifyEmailAction.js';
+import { UserResource } from '$lib/modules/auth/UserResource.js';
+
+type AuthRequestEvent = Omit<RequestEvent, 'locals'> & { locals: App.Locals };
+
+export class AuthController extends Controller {
+  protected async handleError(error: unknown, event: RequestEvent): Promise<Response> {
+    if (error instanceof FormValidationError) return this.json({ data: null, meta: { message: error.message, errors: error.errors } }, 422);
+    if (error instanceof FormAuthorizationError) return this.json({ data: null, meta: { message: error.message } }, 403);
+    return super.handleError(error, event);
+  }
+
+  async register(event: AuthRequestEvent) {
+    const dto = await RegisterRequest.validate(event);
+    const result = await new RegisterUserAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    if (!result.success) return this.json({ data: null, meta: { message: result.error } }, 422);
+    return UserResource.make(result.data!).additional({ authenticated: result.authenticated, ...(result.reason ? { reason: result.reason } : {}) }).status(201).toResponse();
+  }
+
+  async login(event: AuthRequestEvent) {
+    const dto = await LoginRequest.validate(event);
+    const result = await new LoginAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    if (!result.success) {
+      const failure = authFailurePresentation(result.reason ?? 'invalid_credentials');
+      return this.json({ data: null, meta: { code: failure.reason, message: result.error } }, result.status ?? failure.status, { 'Cache-Control': 'no-store' });
+    }
+    return UserResource.make(result.data!).toResponse();
+  }
+
+  async logout(event: AuthRequestEvent) {
+    const dto = await LogoutRequest.validate(event);
+    await new LogoutAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    return this.json({ data: null, meta: { message: 'Logged out successfully' } });
+  }
+
+  async me(event: AuthRequestEvent) {
+    if (!event.locals.user) return this.json({ data: null, meta: { message: 'Unauthenticated' } }, 401);
+    return UserResource.make(event.locals.user).toResponse();
+  }
+
+  async forgotPassword(event: AuthRequestEvent) {
+    const dto = await ForgotPasswordRequest.validate(event);
+    await new ForgotPasswordAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    return this.json({ data: null, meta: { message: 'If that email exists, a reset link has been sent.' } });
+  }
+
+  async resetPassword(event: AuthRequestEvent) {
+    const dto = await ResetPasswordRequest.validate(event);
+    const result = await new ResetPasswordAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    return this.json({ data: null, meta: { message: result.success ? 'Password has been reset. You can now log in.' : result.error } }, result.success ? 200 : 400);
+  }
+
+  async sendOtp(event: AuthRequestEvent) {
+    const dto = await OtpSendRequest.validate(event);
+    const result = await new SendOtpAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    return this.json({ data: null, meta: { message: result.success ? 'If that email exists, a verification code has been sent.' : result.error } }, result.success ? 200 : result.status ?? 403);
+  }
+
+  async verifyOtp(event: AuthRequestEvent) {
+    const dto = await OtpVerifyRequest.validate(event);
+    const result = await new VerifyOtpAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    if (!result.success) return this.json({ data: null, meta: { message: result.error, code: result.reason } }, result.status ?? 401);
+    return UserResource.make(result.data!).toResponse();
+  }
+
+  async verifyEmail(event: AuthRequestEvent) {
+    const dto = await VerifyEmailRequest.validate(event);
+    const result = await new VerifyEmailAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    return this.json({ data: null, meta: { message: result.success ? 'Email verified successfully' : result.error } }, result.success ? 200 : 400);
+  }
+}

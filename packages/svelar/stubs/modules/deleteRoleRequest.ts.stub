@@ -1,0 +1,17 @@
+import { FormRequest } from '@beeblock/svelar/forms';
+import { DeleteRoleDto } from './AdminDtos.js';
+import { deleteRoleSchema } from './schemas.js';
+
+export class DeleteRoleRequest extends FormRequest {
+  rules() {
+    return deleteRoleSchema;
+  }
+
+  authorize(event: any): boolean {
+    return event.locals.user?.role === 'admin';
+  }
+
+  passedValidation(data: any): DeleteRoleDto {
+    return DeleteRoleDto.from(data);
+  }
+}

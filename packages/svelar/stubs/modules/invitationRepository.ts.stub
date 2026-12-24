@@ -1,0 +1,29 @@
+import { Repository } from '@beeblock/svelar/repositories';
+import { Teams, type TeamInvitationLookup } from '@beeblock/svelar/teams';
+import { Invitation } from '$lib/modules/team/Invitation.js';
+
+export interface InvitationLookup {
+  record: Invitation;
+  team: TeamInvitationLookup['team'];
+  state: TeamInvitationLookup['state'];
+}
+export interface InvitationActor { id: string | number; email: string }
+
+export class InvitationRepository extends Repository<Invitation> {
+  model() { return Invitation; }
+  async lookup(token: string): Promise<InvitationLookup | null> {
+    const result = await Teams.lookupInvitation(token);
+    if (!result) return null;
+    const invitation = result.invitation;
+    return { team: result.team, state: result.state, record: new Invitation({
+      id: invitation.id, team_id: invitation.teamId, email: invitation.email, role: invitation.role,
+      token: invitation.token, expires_at: invitation.expiresAt, accepted_at: invitation.acceptedAt,
+    }) };
+  }
+  async accept(token: string, actor: InvitationActor): Promise<boolean> {
+    return Teams.acceptInvitation(token, actor.id, actor.email);
+  }
+  async decline(token: string, actor: InvitationActor): Promise<boolean> {
+    return Teams.declineInvitation(token, actor.email);
+  }
+}

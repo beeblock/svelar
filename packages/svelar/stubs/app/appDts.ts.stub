@@ -1,0 +1,16 @@
+import type { AuthManager } from '@beeblock/svelar/auth';
+import type { Session } from '@beeblock/svelar/session';
+import type { User } from '$lib/modules/auth/User.js';
+
+declare global {
+  namespace App {
+    interface Locals {
+      auth: AuthManager;
+      session: Session;
+      user: User | null;
+      authenticatedVia?: 'bearer' | 'session' | null;
+    }
+  }
+}
+
+export {};

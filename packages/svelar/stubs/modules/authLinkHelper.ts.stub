@@ -1,0 +1,10 @@
+const paths = ['/login', '/register', '/forgot-password', '/otp-login'] as const;
+type AuthPath = typeof paths[number];
+
+export function authPageHref(path: AuthPath, destination?: string, query: Record<string, string> = {}): string {
+  if (!paths.some((allowed) => allowed === path)) throw new TypeError('Unknown authentication page.');
+  const parameters = new URLSearchParams(query);
+  if (destination && destination !== '/dashboard') parameters.set('redirectTo', destination);
+  const search = parameters.toString();
+  return path + (search ? '?' + search : '');
+}

@@ -1,0 +1,14 @@
+import type { CreatePostInput } from '$lib/modules/posts/schemas.js';
+
+export class CreatePostDto {
+  readonly title: CreatePostInput['title'];
+  readonly slug: string;
+  readonly body: CreatePostInput['body'];
+  readonly published: CreatePostInput['published'];
+  constructor(input: CreatePostInput & { slug: string }) {
+    this.title = input.title;
+    this.slug = input.slug;
+    this.body = input.body;
+    this.published = input.published;
+  }
+}

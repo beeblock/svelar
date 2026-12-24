@@ -1,0 +1,4 @@
+import { IncomingWebhookController } from '@beeblock/svelar/webhooks';
+
+const controller = new IncomingWebhookController();
+export const POST = controller.handle('receive');

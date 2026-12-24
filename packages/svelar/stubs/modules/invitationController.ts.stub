@@ -1,0 +1,72 @@
+import { Controller, FormAuthorizationError, FormValidationError, type RequestEvent } from '@beeblock/svelar/routing';
+import { CsrfMiddleware } from '@beeblock/svelar/middleware';
+import { config } from '@beeblock/svelar/config';
+import { fail } from '@sveltejs/kit';
+import { superValidate } from 'sveltekit-superforms/server';
+import { zod4 } from 'sveltekit-superforms/adapters';
+import { invitationSchema } from '$lib/modules/team/invitation.schema.js';
+import { InvitationRequest } from '$lib/modules/team/InvitationRequest.js';
+import { InvitationService, type InvitationView } from '$lib/modules/team/InvitationService.js';
+import { AcceptInvitationAction } from '$lib/modules/team/AcceptInvitationAction.js';
+import { DeclineInvitationAction } from '$lib/modules/team/DeclineInvitationAction.js';
+import type { InvitationActor } from '$lib/modules/team/InvitationRepository.js';
+
+type InvitationEvent = Omit<RequestEvent, 'locals'> & { locals: App.Locals };
+
+export class InvitationController extends Controller {
+  private actor(event: InvitationEvent): InvitationActor | null {
+    const user = event.locals.user;
+    const id: unknown = event.locals.auth?.id();
+    return user && typeof user.email === 'string' && user.email.trim()
+      && (typeof id === 'string' && id.trim() || typeof id === 'number' && Number.isSafeInteger(id)) ? { id: id as string | number, email: user.email } : null;
+  }
+  async previewPage(event: InvitationEvent) {
+    const form = await superValidate({ token: event.params.token }, zod4(invitationSchema), { id: 'team-invitation' });
+    const appName = config.get('app.name', process.env.APP_NAME ?? 'Svelar');
+    const actor = this.actor(event);
+    if (!actor) return { appName, data: { state: 'authentication_required', invitation: null,
+      loginPath: '/login?redirectTo=' + encodeURIComponent(event.url.pathname) } satisfies InvitationView,
+      meta: { status: 401, message: 'Sign in to review this invitation.', form } };
+    if (!form.valid) return { appName, data: { state: 'missing', invitation: null } satisfies InvitationView,
+      meta: { status: 404, message: 'This invitation could not be found.', form } };
+    const dto = await InvitationRequest.validate(event);
+    const result = await new InvitationService(actor).preview(dto);
+    return { appName, data: result.data!, meta: { status: result.status, message: result.error ?? '', form } };
+  }
+  async preview(event: InvitationEvent) {
+    const { data, meta } = await this.previewPage(event);
+    return this.json({ data, meta }, meta.status, { 'Cache-Control': 'no-store' });
+  }
+  private async csrf(event: InvitationEvent): Promise<boolean> {
+    const request = new Request(event.request.clone(), { headers: event.request.headers });
+    request.headers.delete('authorization');
+    let allowed = false;
+    await new CsrfMiddleware().handle({ event: { ...event, request }, params: event.params, locals: event.locals },
+      async () => { allowed = true; });
+    return allowed;
+  }
+  private async respond(event: InvitationEvent, decision: 'accept' | 'decline') {
+    const form = await superValidate({ token: event.params.token }, zod4(invitationSchema), { id: 'team-invitation' });
+    const rejected = (status: number, message: string, state: InvitationView['state'] = 'forbidden') => ({
+      data: { state, invitation: null } satisfies InvitationView, meta: { status, message, form },
+    });
+    const actor = this.actor(event);
+    if (!actor) return rejected(401, 'Sign in before responding to an invitation.', 'authentication_required');
+    if (!await this.csrf(event)) return rejected(419, 'Your form expired. Refresh before trying again.');
+    if (!form.valid) return rejected(422, 'Invalid invitation link.', 'missing');
+    try {
+      const dto = await InvitationRequest.validate(event);
+      const result = decision === 'accept' ? await new AcceptInvitationAction(actor).run(dto) : await new DeclineInvitationAction(actor).run(dto);
+      return { data: result.data!, meta: { status: result.status,
+        message: result.error ?? (decision === 'accept' ? 'Invitation accepted.' : 'Invitation declined.'), form } };
+    } catch (error) {
+      if (error instanceof FormAuthorizationError) return rejected(403, 'This invitation is not available to this account.');
+      if (error instanceof FormValidationError) return rejected(422, 'Invalid invitation link.', 'missing');
+      throw error;
+    }
+  }
+  async accept(event: InvitationEvent) { const result = await this.respond(event, 'accept'); return this.json(result, result.meta.status, { 'Cache-Control': 'no-store' }); }
+  async decline(event: InvitationEvent) { const result = await this.respond(event, 'decline'); return this.json(result, result.meta.status, { 'Cache-Control': 'no-store' }); }
+  async acceptPage(event: InvitationEvent) { const result = await this.respond(event, 'accept'); return result.meta.status >= 400 ? fail(result.meta.status, result) : result; }
+  async declinePage(event: InvitationEvent) { const result = await this.respond(event, 'decline'); return result.meta.status >= 400 ? fail(result.meta.status, result) : result; }
+}

@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest';
+import { superValidate } from 'sveltekit-superforms/server';
+import { zod4 } from 'sveltekit-superforms/adapters';
+import { loginSchema, registerSchema, otpVerifySchema } from '$lib/modules/auth/schemas.js';
+import { LoginRequest } from '$lib/modules/auth/LoginRequest.js';
+
+describe('Shared authentication contracts', () => {
+  it('preserves false remember intent in the validated DTO', async () => {
+    const form = await superValidate({ email: 'fixture@example.test', password: 'fixture-password', remember: false }, zod4(loginSchema));
+    expect(form.valid).toBe(true);
+    expect(new LoginRequest().passedValidation(form.data).remember).toBe(false);
+  });
+
+  it('defaults remember to false instead of creating persistent sessions implicitly', async () => {
+    const form = await superValidate({ email: 'fixture@example.test', password: 'fixture-password' }, zod4(loginSchema));
+    expect(form.valid).toBe(true);
+    expect(form.data.remember).toBe(false);
+  });
+
+  it('rejects invalid login email and empty password through the same frontend contract', async () => {
+    const form = await superValidate({ email: 'invalid', password: '' }, zod4(loginSchema));
+    expect(form.valid).toBe(false);
+    expect(form.errors.email?.length).toBeGreaterThan(0);
+    expect(form.errors.password?.length).toBeGreaterThan(0);
+  });
+
+  it('attaches password confirmation mismatch to its field', async () => {
+    const form = await superValidate({ name: 'Fixture User', email: 'fixture@example.test', password: 'fixture-password', password_confirmation: 'different-password' }, zod4(registerSchema));
+    expect(form.valid).toBe(false);
+    expect(form.errors.password_confirmation?.length).toBeGreaterThan(0);
+  });
+
+  it('requires the exact six-digit OTP contract', async () => {
+    const form = await superValidate({ email: 'fixture@example.test', code: '12x456' }, zod4(otpVerifySchema));
+    expect(form.valid).toBe(false);
+    expect(form.errors.code?.length).toBeGreaterThan(0);
+  });
+});

@@ -1,0 +1,8 @@
+import { FormRequest } from '@beeblock/svelar/routing';
+import { logoutSchema, type LogoutInput } from '$lib/modules/auth/schemas.js';
+import { LogoutDto } from '$lib/modules/auth/LogoutDto.js';
+
+export class LogoutRequest extends FormRequest<typeof logoutSchema, LogoutDto> {
+  rules() { return logoutSchema; }
+  passedValidation(data: LogoutInput): LogoutDto { return new LogoutDto(data); }
+}

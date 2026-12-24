@@ -1,0 +1,17 @@
+import { FormRequest } from '@beeblock/svelar/forms';
+import { RolePermissionDto } from './AdminDtos.js';
+import { rolePermissionSchema } from './schemas.js';
+
+export class RolePermissionRequest extends FormRequest {
+  rules() {
+    return rolePermissionSchema;
+  }
+
+  authorize(event: any): boolean {
+    return event.locals.user?.role === 'admin';
+  }
+
+  passedValidation(data: any): RolePermissionDto {
+    return RolePermissionDto.from(data);
+  }
+}

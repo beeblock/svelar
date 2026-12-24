@@ -1,0 +1,57 @@
+import { Job } from '@beeblock/svelar/queue';
+import { Mailer } from '@beeblock/svelar/mail';
+import { BackgroundWorkRepository } from '$lib/modules/admin/BackgroundWorkRepository.js';
+
+export class DailyDigestJob extends Job {
+  maxAttempts = 3;
+  retryDelay = 60;
+
+  declare date: string;
+
+  constructor(date?: string) {
+    super();
+    this.date = date ?? new Date().toISOString().split('T')[0];
+  }
+
+  async handle(): Promise<void> {
+    const appName = process.env.APP_NAME ?? 'Svelar';
+    const { userCount, postCount, recentPosts, admins } = await new BackgroundWorkRepository().dailyDigest();
+
+    const postList = recentPosts.length > 0
+      ? recentPosts.map((post) => `- ${post.title}`).join('\n')
+      : 'No new posts today.';
+
+    for (const admin of admins) {
+      try {
+        await Mailer.send({
+          to: admin.email,
+          subject: `[${appName}] Daily Digest — ${this.date}`,
+          html: `
+            <h2>${appName} Daily Digest</h2>
+            <p><strong>Date:</strong> ${this.date}</p>
+            <p><strong>Total Users:</strong> ${userCount}</p>
+            <p><strong>Total Posts:</strong> ${postCount}</p>
+            <h3>Recent Posts</h3>
+            <pre>${postList}</pre>
+          `,
+        });
+      } catch {
+        console.warn(`[DailyDigestJob] Failed to send digest to ${admin.email}`);
+      }
+    }
+
+    console.log(`[DailyDigestJob] Digest sent to ${admins.length} admins`);
+  }
+
+  failed(error: Error): void {
+    console.error(`[DailyDigestJob] Failed to generate digest for ${this.date}:`, error.message);
+  }
+
+  serialize(): string {
+    return JSON.stringify({ date: this.date });
+  }
+
+  restore(data: Record<string, any>): void {
+    this.date = data.date;
+  }
+}

@@ -1,0 +1,21 @@
+import { ScheduledTask } from '@beeblock/svelar/scheduler';
+import { container } from '@beeblock/svelar/container';
+import type { AuthManager } from '@beeblock/svelar/auth';
+
+export default class CleanupExpiredTokens extends ScheduledTask {
+  name = 'cleanup-expired-tokens';
+
+  schedule() {
+    return this.daily();
+  }
+
+  async handle(): Promise<void> {
+    const auth = await container.make<Pick<AuthManager, 'cleanupExpiredTokens'>>('auth');
+    const result = await auth.cleanupExpiredTokens();
+
+    console.log(
+      `[CleanupExpiredTokens] Deleted: ${result.passwordResets} password resets, ` +
+      `${result.verifications} email verifications, ${result.otpCodes} OTP codes`
+    );
+  }
+}

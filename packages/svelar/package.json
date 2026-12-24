@@ -10,6 +10,7 @@
 	},
 	"files": [
 		"dist",
+		"stubs",
 		"src/ui",
 		"src/i18n",
 		"src/pagination",

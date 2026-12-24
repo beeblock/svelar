@@ -1,0 +1,29 @@
+/**
+ * SvelteKit Server Hooks — Svelar middleware pipeline
+ */
+
+import { createSvelarApp } from '@beeblock/svelar/hooks';
+import { DatabaseSessionStore } from '@beeblock/svelar/session';
+
+// Import app.ts to trigger database + hashing + auth configuration
+import { auth } from './app.js';
+
+export const { handle, handleError } = createSvelarApp({
+  auth,
+  secret: process.env.APP_KEY,
+  sessionStore: new DatabaseSessionStore(),
+  sessionLifetime: Number(process.env.SESSION_LIFETIME ?? 86400),
+  sessionIdleLifetime: Number(process.env.SESSION_IDLE_LIFETIME ?? process.env.SESSION_LIFETIME ?? 86400),
+  sessionAbsoluteLifetime: Number(process.env.SESSION_ABSOLUTE_LIFETIME ?? 86400),
+  sessionRememberLifetime: Number(process.env.SESSION_REMEMBER_LIFETIME ?? 604800) || undefined,
+  sessionRememberAbsoluteLifetime: Number(process.env.SESSION_REMEMBER_ABSOLUTE_LIFETIME ?? 2592000),
+  sessionWarningBefore: Number(process.env.SESSION_WARNING_BEFORE ?? 120),
+  sessionTouchOnActivity: process.env.SESSION_TOUCH_ON_ACTIVITY !== 'false',
+  sessionTouchThrottle: Number(process.env.SESSION_TOUCH_THROTTLE ?? 300),
+  rateLimitStore: process.env.RATE_LIMIT_STORE === 'cache' ? 'cache' : 'memory',
+  rateLimitCacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
+  authThrottleStore: process.env.RATE_LIMIT_STORE === 'cache' ? 'cache' : 'memory',
+  authThrottleCacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
+  csrfExcludePaths: ['/api/webhooks/incoming/'],
+  csrfExcludeExactPaths: ['/api/internal/broadcast'],
+});

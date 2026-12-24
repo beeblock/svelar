@@ -1,0 +1,17 @@
+import { FormRequest } from '@beeblock/svelar/forms';
+import { UserRoleDto } from './AdminDtos.js';
+import { userRoleSchema } from './schemas.js';
+
+export class UserRoleRequest extends FormRequest {
+  rules() {
+    return userRoleSchema;
+  }
+
+  authorize(event: any): boolean {
+    return event.locals.user?.role === 'admin';
+  }
+
+  passedValidation(data: any): UserRoleDto {
+    return UserRoleDto.from(data);
+  }
+}

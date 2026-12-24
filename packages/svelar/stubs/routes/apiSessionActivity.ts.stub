@@ -1,0 +1,5 @@
+import { SessionActivityController } from '@beeblock/svelar/auth';
+
+const controller = new SessionActivityController();
+export const GET = controller.handle('status');
+export const POST = controller.handle('renew');

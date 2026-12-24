@@ -1,0 +1,5 @@
+// svelar:public - read-only dependency readiness; no secrets or control operations.
+import { DeploymentController } from '@beeblock/svelar/deployment';
+import '../../../app.js';
+const controller = new DeploymentController();
+export const GET = controller.handle('ready');

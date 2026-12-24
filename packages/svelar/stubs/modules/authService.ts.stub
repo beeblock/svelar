@@ -1,0 +1,96 @@
+import { Service, type ServiceResult } from '@beeblock/svelar/services';
+import { authFailurePresentation, type AuthManager, type AuthLoginSession, type AuthUser, type AuthFailureReason } from '@beeblock/svelar/auth';
+import { config } from '@beeblock/svelar/config';
+import { Hash } from '@beeblock/svelar/hashing';
+import { Event } from '@beeblock/svelar/events';
+import { UserRepository } from '$lib/modules/auth/UserRepository.js';
+import { UserRegistered } from '$lib/modules/auth/UserRegistered.js';
+import type { User } from '$lib/modules/auth/User.js';
+import type { RegisterUserDto } from '$lib/modules/auth/RegisterUserDto.js';
+import type { LoginDto } from '$lib/modules/auth/LoginDto.js';
+import type { ForgotPasswordDto } from '$lib/modules/auth/ForgotPasswordDto.js';
+import type { ResetPasswordDto } from '$lib/modules/auth/ResetPasswordDto.js';
+import type { OtpSendDto } from '$lib/modules/auth/OtpSendDto.js';
+import type { OtpVerifyDto } from '$lib/modules/auth/OtpVerifyDto.js';
+import type { LogoutDto } from '$lib/modules/auth/LogoutDto.js';
+import type { VerifyEmailDto } from '$lib/modules/auth/VerifyEmailDto.js';
+
+export interface AuthRuntimeContext {
+  auth: AuthManager;
+  session: AuthLoginSession;
+}
+
+export type AuthWriteResult<T> = ServiceResult<T> & {
+  reason?: AuthFailureReason;
+  authenticated?: boolean;
+  status?: 400 | 401 | 403 | 422 | 429 | 503;
+};
+
+export class AuthService extends Service {
+  constructor(private readonly context: AuthRuntimeContext, private readonly users = new UserRepository()) { super(); }
+
+  private denied(message: string): AuthWriteResult<never> {
+    const reason = this.context.auth.failureReason() ?? 'invalid_credentials';
+    return { ...this.fail(message), reason, status: authFailurePresentation(reason).status };
+  }
+
+  async register(data: RegisterUserDto): Promise<AuthWriteResult<User>> {
+    if (await this.users.findByEmail(data.email)) return this.fail('Email already registered', { email: ['Email already registered'] });
+    const user = await this.users.create({
+      name: data.name, email: data.email, password: await Hash.make(data.password),
+    });
+    await Event.dispatch(new UserRegistered(user));
+    if (config.get('auth.emailVerification.required', process.env.AUTH_EMAIL_VERIFICATION_REQUIRED === 'true') === true) {
+      await this.context.auth.sendVerificationEmail(user);
+      return { ...this.ok(user), authenticated: false, reason: 'email_unverified' };
+    }
+    const authenticated = !!await this.context.auth.login(user, this.context.session);
+    const reason = authenticated ? undefined : this.context.auth.failureReason() ?? 'temporarily_unavailable';
+    return { ...this.ok(user), authenticated, reason };
+  }
+
+  async login(data: LoginDto): Promise<AuthWriteResult<AuthUser>> {
+    if (data.remember && Number(process.env.SESSION_REMEMBER_LIFETIME ?? 604800) <= 0) {
+      return { ...this.fail('Persistent sign-in is unavailable.'), status: 422 };
+    }
+    const user = await this.context.auth.attempt({ email: data.email, password: data.password }, this.context.session, { remember: data.remember });
+    return user ? this.ok(user) : this.denied('Sign-in failed.');
+  }
+
+  async logout(_data: LogoutDto): Promise<ServiceResult<void>> {
+    await this.context.auth.logout(this.context.session);
+    return this.ok();
+  }
+
+  async forgotPassword(data: ForgotPasswordDto): Promise<ServiceResult<void>> {
+    // Do not expose whether the account exists.
+    await this.context.auth.sendPasswordReset(data.email);
+    return this.ok();
+  }
+
+  async resetPassword(data: ResetPasswordDto): Promise<ServiceResult<void>> {
+    const success = await this.context.auth.resetPassword(data.token, data.email, data.password);
+    return success ? this.ok() : this.fail('Invalid or expired reset link');
+  }
+
+  async sendOtp(data: OtpSendDto): Promise<AuthWriteResult<void>> {
+    if (config.get('auth.otp.enabled', process.env.AUTH_OTP_ENABLED === 'true') !== true) {
+      return { ...this.fail('Code sign-in is disabled.'), status: 403 };
+    }
+    await this.context.auth.sendOtp(data.email);
+    return this.ok();
+  }
+
+  async verifyOtp(data: OtpVerifyDto): Promise<AuthWriteResult<AuthUser>> {
+    if (config.get('auth.otp.enabled', process.env.AUTH_OTP_ENABLED === 'true') !== true) {
+      return { ...this.fail('Code sign-in is disabled.'), status: 403 };
+    }
+    const user = await this.context.auth.attemptOtp(data.email, data.code, this.context.session);
+    return user ? this.ok(user) : this.denied('Invalid or expired code');
+  }
+
+  async verifyEmail(data: VerifyEmailDto): Promise<ServiceResult<void>> {
+    const success = await this.context.auth.verifyEmail(data.token, data.id);
+    return success ? this.ok() : this.fail('Invalid or expired verification link');
+  }
+}

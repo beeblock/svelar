@@ -1,0 +1,93 @@
+import { Connection, Seeder } from '@beeblock/svelar/database';
+import { Hash } from '@beeblock/svelar/hashing';
+import { Permissions } from '@beeblock/svelar/permissions';
+import { User } from '$lib/modules/auth/User.js';
+import { Post } from '$lib/modules/posts/Post.js';
+import { CatalogSeeder } from '$lib/database/seeders/CatalogSeeder.js';
+
+export class DemoSeeder extends Seeder {
+  static enabled(): boolean {
+    // A missing environment must not provision accounts with known passwords.
+    const local = ['local', 'development', 'dev', 'test', 'testing'];
+    const modes = [process.env.NODE_ENV, process.env.APP_ENV].filter(value => value !== undefined);
+    return modes.length > 0 && modes.every(value => local.includes(value.trim().toLowerCase()));
+  }
+
+  async run(): Promise<void> {
+    if (!DemoSeeder.enabled()) throw new Error('DemoSeeder is restricted to local development and tests.');
+    await this.call(CatalogSeeder);
+    const adminPassword = await Hash.make('admin123');
+    const demoPassword = await Hash.make('password');
+    await Connection.transaction(() => this.seedDemo(adminPassword, demoPassword));
+    console.log('[Seeder] Admin: admin@svelar.dev / admin123');
+    console.log('[Seeder] Demo:  demo@svelar.dev / password');
+  }
+
+  private async seedDemo(adminPassword: string, demoPassword: string): Promise<void> {
+    const adminRole = await Permissions.findRole('admin');
+    const editorRole = await Permissions.findRole('editor');
+    const userRole = await Permissions.findRole('user');
+    if (!adminRole || !editorRole || !userRole) throw new Error('Missing demo roles.');
+
+    // ── Assign Permissions to Roles ──────────────────────
+    const allPerms = await Permissions.allPermissions();
+    for (const perm of allPerms) {
+      await Permissions.giveRolePermission(adminRole.id, perm.id);
+    }
+
+    const editorPerms = ['manage-posts', 'create-posts', 'view-dashboard'];
+    for (const permName of editorPerms) {
+      const perm = allPerms.find((p) => p.name === permName);
+      if (perm) await Permissions.giveRolePermission(editorRole.id, perm.id);
+    }
+
+    const userPerms = ['create-posts', 'view-dashboard'];
+    for (const permName of userPerms) {
+      const perm = allPerms.find((p) => p.name === permName);
+      if (perm) await Permissions.giveRolePermission(userRole.id, perm.id);
+    }
+
+    // ── Create Admin User ────────────────────────────────
+    const admin = await User.create({
+      name: 'Admin',
+      email: 'admin@svelar.dev',
+      password: adminPassword,
+      role: 'admin',
+    });
+    await Permissions.assignRole('User', admin.id, adminRole.id);
+
+    // ── Create Demo User ─────────────────────────────────
+    const demo = await User.create({
+      name: 'Demo User',
+      email: 'demo@svelar.dev',
+      password: demoPassword,
+      role: 'user',
+    });
+    await Permissions.assignRole('User', demo.id, userRole.id);
+
+    // ── Create Sample Posts ──────────────────────────────
+    await Post.create({
+      title: 'Getting Started with Svelar',
+      slug: 'getting-started-with-svelar',
+      body: 'Svelar brings Laravel-style conventions to SvelteKit. Models, migrations, middleware, and more.',
+      published: true,
+      user_id: admin.id,
+    });
+
+    await Post.create({
+      title: 'Eloquent-Style ORM in TypeScript',
+      slug: 'eloquent-style-orm-in-typescript',
+      body: 'Query your database with a fluent API: User.where("active", true).with("posts").orderBy("name").get().',
+      published: true,
+      user_id: demo.id,
+    });
+
+    await Post.create({
+      title: 'Draft Post',
+      slug: 'draft-post',
+      body: 'This is a draft post that is not published yet. It demonstrates the published/unpublished toggle.',
+      published: false,
+      user_id: demo.id,
+    });
+  }
+}

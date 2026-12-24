@@ -1,0 +1,23 @@
+node_modules
+.svelte-kit
+build
+dist
+.env
+.env.*
+*.db
+!.env.example
+
+# Storage (keep dirs, ignore contents)
+storage/logs/*
+storage/cache/*
+storage/uploads/*
+storage/sessions/*
+!storage/**/.gitkeep
+
+# Infrastructure (contains server IPs and SSH key paths)
+infra/droplet.env
+
+# Testing
+test-results/
+playwright-report/
+coverage/

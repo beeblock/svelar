@@ -1,0 +1,60 @@
+import { Controller, FormAuthorizationError, FormValidationError, type RequestEvent } from '@beeblock/svelar/routing';
+import { AuthorizationError } from '@beeblock/svelar/auth';
+import { CreatePostRequest } from '$lib/modules/posts/CreatePostRequest.js';
+import { UpdatePostRequest } from '$lib/modules/posts/UpdatePostRequest.js';
+import { DeletePostRequest } from '$lib/modules/posts/DeletePostRequest.js';
+import { PostService } from '$lib/modules/posts/PostService.js';
+import { CreatePostAction } from '$lib/modules/posts/CreatePostAction.js';
+import { UpdatePostAction } from '$lib/modules/posts/UpdatePostAction.js';
+import { DeletePostAction } from '$lib/modules/posts/DeletePostAction.js';
+import { PostResource } from '$lib/modules/posts/PostResource.js';
+import type { User } from '$lib/modules/auth/User.js';
+
+const postService = new PostService();
+type PostRequestEvent = Omit<RequestEvent, 'locals'> & { locals: App.Locals };
+
+export class PostController extends Controller {
+  private actor(event: PostRequestEvent): User {
+    if (!event.locals.user) throw new FormAuthorizationError();
+    return event.locals.user;
+  }
+
+  protected async handleError(error: unknown, event: RequestEvent): Promise<Response> {
+    if (error instanceof FormValidationError) return this.json({ data: null, meta: { message: error.message, errors: error.errors } }, 422);
+    if (error instanceof FormAuthorizationError) return this.json({ data: null, meta: { message: error.message } }, 403);
+    if (error instanceof AuthorizationError) return this.json({ data: null, meta: { message: error.message } }, error.statusCode);
+    return super.handleError(error, event);
+  }
+
+  async index(event: PostRequestEvent) {
+    const posts = event.url.searchParams.get('all') === 'true' && event.locals.user
+      ? await postService.findAll() : await postService.findPublished();
+    return PostResource.collection(posts).toResponse();
+  }
+
+  async show(event: PostRequestEvent) {
+    return PostResource.make(await postService.findByIdOrFail(event.params.id)).toResponse();
+  }
+
+  async store(event: PostRequestEvent) {
+    const dto = await CreatePostRequest.validate(event);
+    const post = await new CreatePostAction(this.actor(event)).run(dto);
+    return PostResource.make(post).status(201).toResponse();
+  }
+
+  async update(event: PostRequestEvent) {
+    const dto = await UpdatePostRequest.validate(event);
+    const post = await new UpdatePostAction(this.actor(event)).run(dto);
+    return PostResource.make(post).toResponse();
+  }
+
+  async destroy(event: PostRequestEvent) {
+    const dto = await DeletePostRequest.validate(event);
+    await new DeletePostAction(this.actor(event)).run(dto);
+    return this.noContent();
+  }
+
+  async mine(event: PostRequestEvent) {
+    return PostResource.collection(await postService.findByUser(this.actor(event).id)).toResponse();
+  }
+}

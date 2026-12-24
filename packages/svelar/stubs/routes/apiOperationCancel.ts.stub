@@ -1,0 +1,4 @@
+// svelar:public - personal cancellation retains authentication, actor/tenant ownership and CSRF.
+import { OperationsController } from '@beeblock/svelar/operations';
+const controller = new OperationsController();
+export const POST = controller.handle('cancel');

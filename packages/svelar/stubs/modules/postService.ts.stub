@@ -1,0 +1,47 @@
+import { CrudService } from '@beeblock/svelar/services';
+import type { Repository } from '@beeblock/svelar/repositories';
+import { Broadcast } from '@beeblock/svelar/broadcasting';
+import { Gate } from '@beeblock/svelar/auth';
+import { PostRepository } from '$lib/modules/posts/PostRepository.js';
+import type { Post } from '$lib/modules/posts/Post.js';
+import type { User } from '$lib/modules/auth/User.js';
+import type { CreatePostDto } from '$lib/modules/posts/CreatePostDto.js';
+import type { UpdatePostDto } from '$lib/modules/posts/UpdatePostDto.js';
+import type { DeletePostDto } from '$lib/modules/posts/DeletePostDto.js';
+
+export class PostService extends CrudService<Post, CreatePostDto, UpdatePostDto> {
+  constructor(private readonly posts = new PostRepository()) { super(); }
+  protected repository(): Repository<Post> { return this.posts; }
+
+  async findPublished(): Promise<Post[]> { return this.posts.findPublished(); }
+  async findByUser(userId: number): Promise<Post[]> { return this.posts.findByUser(userId); }
+
+  async createForUser(user: User, data: CreatePostDto): Promise<Post> {
+    const post = await this.posts.create({
+      title: data.title, slug: data.slug, body: data.body, published: data.published, user_id: user.id,
+    });
+    try {
+      await Broadcast.event('post:created', { id: post.id, title: post.title, userId: user.id }).on('posts').send();
+    } catch {
+      // A delivery outage must not turn a persisted write into a retryable failure.
+    }
+    return post;
+  }
+
+  async updateForUser(user: User, data: UpdatePostDto): Promise<Post> {
+    const post = await this.posts.findByIdOrFail(data.id);
+    await Gate.authorize('edit-post', user, post);
+    const patch: Partial<Pick<Post, 'title' | 'slug' | 'body' | 'published'>> = {};
+    if (data.title !== undefined) patch.title = data.title;
+    if (data.slug !== undefined) patch.slug = data.slug;
+    if (data.body !== undefined) patch.body = data.body;
+    if (data.published !== undefined) patch.published = data.published;
+    return this.posts.update(data.id, patch);
+  }
+
+  async deleteForUser(user: User, data: DeletePostDto): Promise<void> {
+    const post = await this.posts.findByIdOrFail(data.id);
+    await Gate.authorize('delete-post', user, post);
+    await this.posts.delete(data.id);
+  }
+}

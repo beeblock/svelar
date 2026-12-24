@@ -1,0 +1,15 @@
+import { ScheduledTask } from '@beeblock/svelar/scheduler';
+import { DatabaseSessionStore } from '@beeblock/svelar/session';
+
+export default class CleanExpiredSessions extends ScheduledTask {
+  name = 'clean-expired-sessions';
+
+  schedule() {
+    return this.daily();
+  }
+
+  async handle(): Promise<void> {
+    await new DatabaseSessionStore().gc(Number(process.env.SESSION_LIFETIME ?? 86400));
+    console.log('[CleanExpiredSessions] Expired sessions cleaned');
+  }
+}

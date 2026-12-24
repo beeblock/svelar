@@ -1,0 +1,16 @@
+import { ScheduledTask } from '@beeblock/svelar/scheduler';
+import { LogViewer } from '@beeblock/svelar/logging/LogViewer';
+
+export default class PruneLogs extends ScheduledTask {
+  name = 'prune-logs';
+
+  schedule() {
+    return this.everyFiveMinutes();
+  }
+
+  async handle(): Promise<void> {
+    if (process.env.LOG_PRUNE_ENABLED === 'false') return;
+    if (!LogViewer.isConfigured() || !LogViewer.enabled || LogViewer.scope !== 'shared database') return;
+    await LogViewer.prune();
+  }
+}

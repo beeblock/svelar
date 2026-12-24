@@ -1,0 +1,19 @@
+import { Action } from '@beeblock/svelar/actions';
+import { ApiKeys, type ApiKeyRecord } from '@beeblock/svelar/api-keys';
+import type { CreateApiKeyDto, RevokeApiKeyDto } from './ApiKeyDtos.js';
+
+export class CreateApiKeyAction extends Action<{ userId: string | number; dto: CreateApiKeyDto }, { plainTextKey: string; record: ApiKeyRecord }> {
+  async execute(input: { userId: string | number; dto: CreateApiKeyDto }): Promise<{ plainTextKey: string; record: ApiKeyRecord }> {
+    return ApiKeys.create({
+      name: input.dto.name,
+      userId: input.userId,
+      permissions: input.dto.permissions,
+    });
+  }
+}
+
+export class RevokeApiKeyAction extends Action<{ userId: string | number; dto: RevokeApiKeyDto }, boolean> {
+  async execute(input: { userId: string | number; dto: RevokeApiKeyDto }): Promise<boolean> {
+    return ApiKeys.revokeForUser(input.dto.keyId, input.userId);
+  }
+}

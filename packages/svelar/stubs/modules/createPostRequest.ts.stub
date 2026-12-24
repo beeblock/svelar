@@ -1,0 +1,20 @@
+import { FormRequest } from '@beeblock/svelar/routing';
+import type { RequestEvent } from '@beeblock/svelar/routing';
+import { createPostSchema, type CreatePostInput } from '$lib/modules/posts/schemas.js';
+import { CreatePostDto } from '$lib/modules/posts/CreatePostDto.js';
+
+export class CreatePostRequest extends FormRequest<typeof createPostSchema, CreatePostDto> {
+  rules() {
+    return createPostSchema;
+  }
+
+  authorize(event: RequestEvent): boolean {
+    return !!event.locals.user;
+  }
+
+  passedValidation(data: CreatePostInput): CreatePostDto {
+    const slug = data.slug ?? data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!slug) this.failedValidation({ slug: ['Provide a lowercase alphanumeric slug for this title.'] });
+    return new CreatePostDto({ ...data, slug });
+  }
+}

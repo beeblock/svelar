@@ -1,0 +1,32 @@
+import { Repository } from '@beeblock/svelar/repositories';
+import { User } from './User.js';
+
+export class UserRepository extends Repository<User> {
+  model() {
+    return User;
+  }
+
+  async findByEmail(email: string): Promise<User | null> {
+    return this.query().where('email', email).first();
+  }
+
+  async probe(): Promise<void> {
+    await this.query().select(User.primaryKey).limit(1).get();
+  }
+
+  async findWithPosts(id: number): Promise<User | null> {
+    return this.query().with('posts').find(id);
+  }
+
+  async consolePage(search: string | undefined, limit: number, offset: number): Promise<{ users: User[]; total: number }> {
+    const query = this.query();
+    if (search) query.whereNested((filter: any) => filter.where('name', 'like', '%' + search + '%').orWhere('email', 'like', '%' + search + '%'));
+    const total = await query.clone().count();
+    const users = await query.orderBy('id').limit(limit).offset(offset).get();
+    return { users, total };
+  }
+
+  async lockForConsole(id: string): Promise<User | null> {
+    return this.query().where('id', id).forUpdate().first();
+  }
+}

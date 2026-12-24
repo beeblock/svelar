@@ -1,0 +1,14 @@
+import { error, redirect } from '@sveltejs/kit';
+import { capabilityAccess, resolveCapabilityInput } from '$lib/shared/permissions/access.server.js';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async (event) => {
+  if (!event.locals.user) redirect(302, '/login');
+  if (!await capabilityAccess.can('screen.operations.view', resolveCapabilityInput(event))) error(403, 'Console access denied.');
+  const target = new URL(event.url);
+  target.pathname = '/admin/dashboard';
+  const aliases: Record<string, string> = { queue: 'queues', jobs: 'queues', roles: 'permissions', schedule: 'scheduler', tasks: 'scheduler' };
+  const tab = target.searchParams.get('tab');
+  if (tab && aliases[tab]) target.searchParams.set('tab', aliases[tab]);
+  redirect(302, target.pathname + target.search);
+};

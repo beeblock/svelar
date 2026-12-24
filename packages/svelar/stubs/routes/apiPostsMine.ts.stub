@@ -1,0 +1,4 @@
+import { PostController } from '$lib/modules/posts/PostController.js';
+
+const ctrl = new PostController();
+export const GET = ctrl.handle('mine');

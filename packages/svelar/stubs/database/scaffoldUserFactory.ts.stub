@@ -1,0 +1,27 @@
+import { Factory } from '@beeblock/svelar/testing';
+import { Hash } from '@beeblock/svelar/hashing';
+import { User } from '$lib/modules/auth/User.js';
+
+export const USER_FACTORY_PASSWORD = 'test-fixture-password';
+
+export class UserFactory extends Factory<User> {
+  model() {
+    return User;
+  }
+
+  async definition() {
+    const sequence = this.sequence;
+    return {
+      name: `User ${sequence}`,
+      email: `user${sequence}@example.test`,
+      password: await Hash.make(USER_FACTORY_PASSWORD),
+      role: 'user',
+      email_verified_at: new Date().toISOString(),
+      disabled_at: null,
+      locked_until: null,
+    };
+  }
+}
+
+// Singleton instance for convenience
+export default new UserFactory();

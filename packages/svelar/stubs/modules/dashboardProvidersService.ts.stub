@@ -1,0 +1,158 @@
+import { Connection } from '@beeblock/svelar/database';
+import { config } from '@beeblock/svelar/config';
+import { DashboardOperationError, createConfiguredDashboardDependencyObserver, type DashboardDependencyInventory, type DashboardProviders, type DashboardAuthorizer, type DashboardProfileScope, type DashboardUserAccessInput, type DashboardUserRoleInput, type DashboardUserCapabilityInput } from '@beeblock/svelar/dashboard';
+import { Permissions, PermissionProfiles, isReservedRoleName } from '@beeblock/svelar/permissions';
+import { Teams } from '@beeblock/svelar/teams';
+import { ApplicationContext } from '@beeblock/svelar/support';
+import { UserRepository } from '$lib/modules/auth/UserRepository.js';
+import { RoleRepository } from '$lib/modules/admin/RoleRepository.js';
+import { permissionDefinition, permissionManifest } from '$lib/shared/permissions/manifest.js';
+import { capabilityAccess, resolveCapabilityInput } from '$lib/shared/permissions/access.server.js';
+
+const users = new UserRepository();
+const roles = new RoleRepository();
+const operations = {
+  retryJob: 'queue.retry', deleteJob: 'queue.delete', retryJobs: 'queue.retry.batch', cleanupJobs: 'queue.cleanup', pauseQueue: 'queue.pause',
+  runTask: 'scheduler.run', toggleTask: 'scheduler.toggle', users: 'users.view', resetPassword: 'users.resetPassword', deleteUser: 'users.delete',
+  permissions: 'permissions.view', saveProfile: 'permissions.profile.update', deleteRole: 'permissions.delete', features: 'features.view', toggleFeature: 'features.toggle',
+  userAccess: 'users.access.view', assignRole: 'users.roles.assign', detachRole: 'users.roles.detach',
+  grantCapability: 'users.capabilities.grant', revokeCapability: 'users.capabilities.revoke', createRole: 'permissions.create',
+} as const;
+
+export const dashboardAuthorization: DashboardAuthorizer = async (event, operation) => {
+  const input = resolveCapabilityInput(event);
+  if (!input || !await capabilityAccess.can('screen.operations.view', input)) return false;
+  return operation === 'view' || (operation in operations && await capabilityAccess.can('action.operations.' + operations[operation], input));
+};
+
+async function profileScope(scope: DashboardProfileScope) {
+  const role = await Permissions.findRoleById(scope.roleId);
+  if (!role || role.guard !== permissionManifest.guard) throw new DashboardOperationError(404, 'Role not found.');
+  if (isReservedRoleName(role.name) || role.name === 'admin') throw new DashboardOperationError(403, 'This platform role is protected.');
+  if (scope.scope === 'team') {
+    if (!scope.teamId || !await Teams.findById(scope.teamId)) throw new DashboardOperationError(404, 'Team not found.');
+    return new PermissionProfiles(permissionManifest).forTeam(scope.teamId);
+  }
+  if (scope.teamId !== undefined) throw new DashboardOperationError(403, 'Inconsistent permission scope.');
+  return new PermissionProfiles(permissionManifest).forPlatform();
+}
+
+function roleResource(role: { id: number; name: string; guard: string; description?: string }) {
+  return { id: role.id, name: role.name, guard: role.guard, label: role.description || role.name,
+    protected: isReservedRoleName(role.name) || role.name === 'admin' };
+}
+async function assignmentScope(input: DashboardUserAccessInput, event: Parameters<DashboardAuthorizer>[0], mutation = false) {
+  const user = await users.lockForConsole(input.id);
+  if (!user) throw new DashboardOperationError(404, 'User not found.');
+  const currentId = event.locals.user?.getAttribute?.('id') ?? event.locals.user?.id;
+  const protectedUser = user.getAttribute('role') === 'admin' || String(user.getAttribute('id')) === String(currentId);
+  if (mutation && protectedUser) throw new DashboardOperationError(403, 'This account is protected.');
+  if (input.scope === 'team') {
+    if (!input.teamId || !await Teams.isMember(input.teamId, user.getAttribute('id'))) throw new DashboardOperationError(403, 'User is not a member of this team.');
+    return { user, protectedUser, assignments: Permissions.forTeam(input.teamId) };
+  }
+  if (input.teamId !== undefined) throw new DashboardOperationError(403, 'Inconsistent permission scope.');
+  return { user, protectedUser, assignments: Permissions.global() };
+}
+async function roleAssignment(input: DashboardUserRoleInput, event: Parameters<DashboardAuthorizer>[0], remove: boolean) {
+  await Connection.transaction(async () => {
+    const { user, assignments } = await assignmentScope(input, event, true);
+    const role = await Permissions.findRoleById(input.roleId);
+    if (!role || role.guard !== permissionManifest.guard) throw new DashboardOperationError(404, 'Role not found.');
+    if (roleResource(role).protected) throw new DashboardOperationError(403, 'This role is protected.');
+    const profiles = input.scope === 'team' ? new PermissionProfiles(permissionManifest).forTeam(input.teamId!) : new PermissionProfiles(permissionManifest).forPlatform();
+    if (!remove && !await profiles.get(role.id)) throw new DashboardOperationError(409, 'Configure a profile in this assignment scope first.');
+    if (remove) await assignments.removeRole('User', user.getAttribute('id'), role.id);
+    else await assignments.assignRole('User', user.getAttribute('id'), role.id);
+  });
+}
+async function capabilityAssignment(input: DashboardUserCapabilityInput, event: Parameters<DashboardAuthorizer>[0], remove: boolean) {
+  await Connection.transaction(async () => {
+    const { user, assignments } = await assignmentScope(input, event, true);
+    const permission = await Permissions.findPermission(input.capability, permissionManifest.guard);
+    if (!permission) throw new DashboardOperationError(404, 'Capability not found.');
+    if (!remove && permissionManifest.require(input.capability).scope !== input.scope) throw new DashboardOperationError(403, 'Capability cannot cross scopes.');
+    if (remove) await assignments.revokeModelPermission('User', user.getAttribute('id'), permission.id);
+    else await assignments.giveModelPermission('User', user.getAttribute('id'), permission.id);
+  });
+}
+
+export function createDashboardProviders(health: DashboardDependencyInventory = {}): DashboardProviders { return {
+  dependencies: createConfiguredDashboardDependencyObserver(health),
+  shell: { title: config.get('app.name', process.env.APP_NAME ?? 'Svelar'), appPath: '/dashboard', logoutPath: '/api/auth/logout' },
+  users: {
+    async access(input, event) {
+      return Connection.transaction(async () => {
+        const { user, assignments, protectedUser } = await assignmentScope(input, event);
+        const assigned = await assignments.getModelRoles('User', user.getAttribute('id'));
+        const direct = await assignments.getModelDirectPermissions('User', user.getAttribute('id'));
+        if (assigned.length > 100 || direct.length > 10000) throw new DashboardOperationError(503, 'Permission snapshot exceeds its bound.');
+        return { ...input, id: String(user.getAttribute('id')), protected: protectedUser, roles: assigned.map(roleResource),
+          directCapabilities: direct.filter((permission) => permission.guard === permissionManifest.guard).map((permission) => permission.name) };
+      });
+    },
+    async assignRole(input, event) { await roleAssignment(input, event, false); },
+    async detachRole(input, event) { await roleAssignment(input, event, true); },
+    async grantCapability(input, event) { await capabilityAssignment(input, event, false); },
+    async revokeCapability(input, event) { await capabilityAssignment(input, event, true); },
+    async list(filter, event) {
+      const result = await users.consolePage(filter.search, filter.limit, filter.offset);
+      const currentId = event.locals.user?.getAttribute?.('id') ?? event.locals.user?.id;
+      return { items: result.users.map((user) => {
+        const protectedUser = user.getAttribute('role') === 'admin' || String(user.getAttribute('id')) === String(currentId);
+        return { id: user.getAttribute('id'), name: user.getAttribute('name'), email: user.getAttribute('email'),
+          globalRole: user.getAttribute('role') ?? null, protected: protectedUser, canDelete: !protectedUser, canResetPassword: !protectedUser };
+      }), total: result.total, hasMore: filter.offset + result.users.length < result.total, scope: 'shared' };
+    },
+    async delete(id, event) {
+      await Connection.transaction(async () => {
+        const user = await users.lockForConsole(id);
+        if (!user) throw new DashboardOperationError(404, 'User not found.');
+        const currentId = event.locals.user?.getAttribute?.('id') ?? event.locals.user?.id;
+        if (user.getAttribute('role') === 'admin' || String(user.getAttribute('id')) === String(currentId)) throw new DashboardOperationError(403, 'This account is protected.');
+        await users.delete(id);
+      });
+    },
+    async resetPassword(id, event) {
+      const user = await users.findById(id);
+      if (!user) throw new DashboardOperationError(404, 'User not found.');
+      const currentId = event.locals.user?.getAttribute?.('id') ?? event.locals.user?.id;
+      if (user.getAttribute('role') === 'admin' || String(user.getAttribute('id')) === String(currentId)) throw new DashboardOperationError(403, 'Use account recovery for this protected account.');
+      if (!event.locals.auth || !await event.locals.auth.sendPasswordReset(user.getAttribute('email'))) throw new DashboardOperationError(503, 'Password recovery is unavailable.');
+      return { queued: false };
+    },
+  },
+  permissions: {
+    async getRole(id) { const role = await Permissions.findRoleById(id); return role && role.guard === permissionManifest.guard ? roleResource(role) : null; },
+    async createRole(input) {
+      if (isReservedRoleName(input.name) || input.name === 'admin') throw new DashboardOperationError(403, 'This platform role is protected.');
+      await Connection.transaction(async () => {
+        const role = await Permissions.findRole(input.name, permissionManifest.guard) ?? await Permissions.createRole({ name: input.name, description: input.label, guard: permissionManifest.guard });
+        const profiles = await profileScope({ roleId: role.id, scope: input.scope, teamId: input.teamId });
+        if (await profiles.get(role.id)) throw new DashboardOperationError(409, 'A profile already exists in this scope.');
+        await profiles.setCustom(role.id, []);
+      });
+      return roleResource((await Permissions.findRole(input.name, permissionManifest.guard))!);
+    },
+    async roles(filter) {
+      const result = await roles.page(filter.search, filter.limit, filter.offset, permissionManifest.guard);
+      return { items: result.roles.map((role) => ({ id: role.id, name: role.name, label: role.description || role.name, guard: role.guard,
+        protected: isReservedRoleName(role.name) || role.name === 'admin' })), total: result.total, hasMore: filter.offset + result.roles.length < result.total, scope: 'shared' };
+    },
+    async manifest() { return permissionDefinition; },
+    async profile(scope) { return (await profileScope(scope)).preview(scope.roleId); },
+    async saveProfile(input) {
+      const profiles = await profileScope(input);
+      if (input.kind === 'system') await profiles.setSystem(input.roleId, input.systemProfile!, { exclusions: input.exclusions, inclusions: input.inclusions });
+      else await profiles.setCustom(input.roleId, input.capabilities);
+    },
+    async deleteRole(scope) {
+      const profiles = await profileScope(scope);
+      const userId = ApplicationContext.get<number>('userId');
+      const assignments = scope.scope === 'team' ? Permissions.forTeam(scope.teamId!) : Permissions.global();
+      if (userId && (await assignments.getModelRoles('User', userId)).some((role) => role.id === scope.roleId)) throw new DashboardOperationError(403, 'Your current role assignments are protected.');
+      await profiles.deleteRole(scope.roleId);
+    },
+  },
+  features: { names: config.get<string[]>('features.operationalNames', []), scope: 'shared' },
+}; }

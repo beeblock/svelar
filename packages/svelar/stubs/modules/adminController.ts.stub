@@ -1,0 +1,174 @@
+import { Controller } from '@beeblock/svelar/routing';
+import { Gate } from '@beeblock/svelar/auth';
+import { AdminService } from './AdminService.js';
+import { UserResource } from '$lib/modules/auth/UserResource.js';
+import { RoleResource } from './RoleResource.js';
+import { PermissionResource } from './PermissionResource.js';
+import { UpdateUserRoleRequest } from './UpdateUserRoleRequest.js';
+import { DeleteUserRequest } from './DeleteUserRequest.js';
+import { CreateRoleRequest } from './CreateRoleRequest.js';
+import { DeleteRoleRequest } from './DeleteRoleRequest.js';
+import { CreatePermissionRequest } from './CreatePermissionRequest.js';
+import { DeletePermissionRequest } from './DeletePermissionRequest.js';
+import { RolePermissionRequest } from './RolePermissionRequest.js';
+import { UserRoleRequest } from './UserRoleRequest.js';
+import { UserPermissionRequest } from './UserPermissionRequest.js';
+import { ExportDataRequest } from './ExportDataRequest.js';
+
+const adminService = new AdminService();
+
+export class AdminController extends Controller {
+  private async authorize(event: any) {
+    if (await Gate.denies('admin-access', event.locals.user)) {
+      return this.json({ message: 'Unauthorized' }, 403);
+    }
+    return null;
+  }
+
+  // ── Users ────────────────────────────────────────────
+
+  async listUsers(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const users = await adminService.listUsers();
+    return UserResource.collection(users).toResponse();
+  }
+
+  async updateUserRole(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await UpdateUserRoleRequest.validate(event);
+    const result = await adminService.updateUserRole(data.userId, data.role);
+    if (!result.success) return this.json({ message: result.error }, 400);
+
+    return UserResource.make(result.data).toResponse();
+  }
+
+  async deleteUser(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await DeleteUserRequest.validate(event);
+    const result = await adminService.deleteUser(data.userId, event.locals.user.id);
+    if (!result.success) return this.json({ message: result.error }, 400);
+
+    return this.json(result.data);
+  }
+
+  // ── Roles ────────────────────────────────────────────
+
+  async createRole(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await CreateRoleRequest.validate(event);
+    const result = await adminService.createRole(data.name, data.guard, data.description);
+    if (!result.success) return this.json({ message: result.error }, 409);
+
+    return RoleResource.make(result.data).status(201).toResponse();
+  }
+
+  async deleteRole(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await DeleteRoleRequest.validate(event);
+    const result = await adminService.deleteRole(data.name, data.guard);
+    return this.json(result.data);
+  }
+
+  // ── Permissions ──────────────────────────────────────
+
+  async createPermission(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await CreatePermissionRequest.validate(event);
+    const result = await adminService.createPermission(data.name, data.guard, data.description);
+    if (!result.success) return this.json({ message: result.error }, 409);
+
+    return PermissionResource.make(result.data).status(201).toResponse();
+  }
+
+  async deletePermission(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await DeletePermissionRequest.validate(event);
+    const result = await adminService.deletePermission(data.name, data.guard);
+    return this.json(result.data);
+  }
+
+  // ── Role-Permission pivots ───────────────────────────
+
+  async attachRolePermission(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await RolePermissionRequest.validate(event);
+    const result = await adminService.attachRolePermission(data.roleId, data.permissionId);
+    return this.json(result.data);
+  }
+
+  async detachRolePermission(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await RolePermissionRequest.validate(event);
+    const result = await adminService.detachRolePermission(data.roleId, data.permissionId);
+    return this.json(result.data);
+  }
+
+  // ── User-Role pivots ─────────────────────────────────
+
+  async assignUserRole(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await UserRoleRequest.validate(event);
+    const result = await adminService.assignUserRole(data.userId, data.roleId);
+    return this.json(result.data);
+  }
+
+  async removeUserRole(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await UserRoleRequest.validate(event);
+    const result = await adminService.removeUserRole(data.userId, data.roleId);
+    return this.json(result.data);
+  }
+
+  // ── User-Permission pivots ───────────────────────────
+
+  async grantUserPermission(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await UserPermissionRequest.validate(event);
+    const result = await adminService.grantUserPermission(data.userId, data.permissionId);
+    return this.json(result.data);
+  }
+
+  async revokeUserPermission(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await UserPermissionRequest.validate(event);
+    const result = await adminService.revokeUserPermission(data.userId, data.permissionId);
+    return this.json(result.data);
+  }
+
+  // ── Export ───────────────────────────────────────────
+
+  async exportData(event: any) {
+    const denied = await this.authorize(event);
+    if (denied) return denied;
+
+    const data = await ExportDataRequest.validate(event);
+    const result = await adminService.exportData(event.locals.user.id, data.format);
+    return this.json(result.data);
+  }
+}

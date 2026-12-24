@@ -1,0 +1,5 @@
+import type { InvitationInput } from '$lib/modules/team/invitation.schema.js';
+export class InvitationDto {
+  readonly token: InvitationInput['token'];
+  constructor(data: InvitationInput) { this.token = data.token; }
+}

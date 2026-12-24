@@ -1,0 +1,5 @@
+// svelar:public - authenticated users still require channel authorization and browser CSRF.
+import { BroadcastingController } from '@beeblock/svelar/broadcasting';
+
+const controller = new BroadcastingController();
+export const POST = controller.handle('authenticate');

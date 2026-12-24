@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Authentication pages', () => {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    test('labels, keyboard and password visibility at ' + viewport.width, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/login');
+      await expect(page.getByRole('checkbox', { name: 'Remember me' })).not.toBeChecked();
+      const password = page.getByLabel('Password', { exact: true });
+      await password.fill('visibility-fixture');
+      await page.getByRole('button', { name: 'Show password', exact: true }).click();
+      await expect(password).toHaveAttribute('type', 'text');
+      await page.getByRole('button', { name: 'Hide password', exact: true }).click();
+      await expect(password).toHaveAttribute('type', 'password');
+      await password.fill('');
+      await page.getByLabel('Email', { exact: true }).focus();
+      await page.keyboard.press('Tab');
+      await expect(password).toBeFocused();
+      await expect(page.locator('form')).toHaveAttribute('novalidate', '');
+      await expect(page.locator('input[required]')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    });
+  }
+});
+
+test.describe('Owned isolated-app authentication', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.beforeEach(() => {
+    expect(process.env.SVELAR_E2E_ISOLATED_APP, 'Use a fresh isolated migrated/seeded test app, never a production server.').toBe('1');
+    expect(process.env.SVELAR_E2E_USER_EMAIL, 'Provide a fixture-owned account.').toBeTruthy();
+    expect(process.env.SVELAR_E2E_USER_PASSWORD, 'Provide its test-only password.').toBeTruthy();
+  });
+
+  for (const target of ['/dashboard?view=profile', 'https://attacker.invalid', '//attacker.invalid', '/%2f%2fattacker.invalid']) {
+    test('sign-in accepts only a local redirect: ' + target, async ({ page }) => {
+      await page.goto('/login?redirectTo=' + encodeURIComponent(target));
+      const origin = new URL(page.url()).origin;
+      await page.getByLabel('Email', { exact: true }).fill(process.env.SVELAR_E2E_USER_EMAIL!);
+      await page.getByLabel('Password', { exact: true }).fill(process.env.SVELAR_E2E_USER_PASSWORD!);
+      await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+      await page.waitForURL((url) => url.pathname !== '/login');
+      expect(new URL(page.url()).origin).toBe(origin);
+      expect(new URL(page.url()).pathname).toBe('/dashboard');
+      if (target.startsWith('/dashboard?')) expect(new URL(page.url()).search).toBe('?view=profile');
+    });
+  }
+
+  test('wrong credentials have one visible error and no retained password', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('Email', { exact: true }).fill(process.env.SVELAR_E2E_USER_EMAIL!);
+    await page.getByLabel('Password', { exact: true }).fill('incorrect-fixture-password');
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveCount(1);
+    await expect(page.getByRole('alert')).toContainText('Invalid email or password');
+    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+  });
+});

@@ -1,0 +1,16 @@
+import { Model } from '@beeblock/svelar/orm';
+
+export class Invitation extends Model {
+  static table = 'team_invitations';
+  static timestamps = false;
+  static incrementing = false;
+  static fillable = ['id', 'team_id', 'email', 'role', 'token', 'expires_at', 'accepted_at'];
+  static hidden = ['email', 'token'];
+  declare id: string;
+  declare team_id: string | number;
+  declare email: string;
+  declare role: string;
+  declare token: string;
+  declare expires_at: number;
+  declare accepted_at: number | undefined;
+}

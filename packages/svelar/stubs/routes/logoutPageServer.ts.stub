@@ -1,0 +1,12 @@
+import { redirect } from '@sveltejs/kit';
+import type { Actions } from './$types.js';
+import { LogoutRequest } from '$lib/modules/auth/LogoutRequest';
+import { LogoutAction } from '$lib/modules/auth/LogoutAction';
+
+export const actions: Actions = {
+  default: async (event) => {
+    const dto = await LogoutRequest.validate(event);
+    await new LogoutAction({ auth: event.locals.auth, session: event.locals.session }).run(dto);
+    throw redirect(303, '/');
+  },
+};

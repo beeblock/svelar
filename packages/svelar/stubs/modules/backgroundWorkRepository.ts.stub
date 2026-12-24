@@ -1,0 +1,17 @@
+import { User } from '$lib/modules/auth/User.js';
+import { Post } from '$lib/modules/posts/Post.js';
+
+export class BackgroundWorkRepository {
+  async dailyDigest(): Promise<{ userCount: number; postCount: number; recentPosts: Post[]; admins: User[] }> {
+    const userCount = await User.count();
+    const postCount = await Post.count();
+    const recentPosts = await Post.where('published', true).orderBy('created_at', 'desc').limit(5).get();
+    const admins = await User.where('role', 'admin').get();
+    return { userCount, postCount, recentPosts, admins };
+  }
+
+  async exportPosts(userId: number): Promise<Post[] | null> {
+    if (!await User.find(userId)) return null;
+    return Post.where('user_id', userId).get();
+  }
+}

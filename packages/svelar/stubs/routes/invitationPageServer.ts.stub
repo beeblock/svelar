@@ -1,0 +1,9 @@
+// svelar:public - recipient-bound invitation flow retains authentication, validation and CSRF.
+import type { Actions, PageServerLoad } from './$types';
+import { InvitationController } from '$lib/modules/team/InvitationController.js';
+const controller = new InvitationController();
+export const load: PageServerLoad = (event) => controller.previewPage(event);
+export const actions: Actions = {
+  accept: (event) => controller.acceptPage(event),
+  decline: (event) => controller.declinePage(event),
+};

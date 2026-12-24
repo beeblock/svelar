@@ -1,0 +1,9 @@
+import { Resource } from '@beeblock/svelar/routing';
+import type { InvitationLookup } from '$lib/modules/team/InvitationRepository.js';
+
+export interface InvitationDetails { team: { id: string | number; name: string; slug: string }; role: string; expiresAt: number }
+export class InvitationResource extends Resource<InvitationLookup, InvitationDetails> {
+  toJSON(): InvitationDetails {
+    return { team: { ...this.data.team }, role: this.data.record.role, expiresAt: this.data.record.expires_at };
+  }
+}

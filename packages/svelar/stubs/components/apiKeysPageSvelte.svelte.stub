@@ -1,0 +1,210 @@
+<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
+  import type { PageProps } from './$types';
+  import { superForm } from 'sveltekit-superforms';
+  import { zod4Client } from 'sveltekit-superforms/adapters';
+  import { createApiKeySchema, revokeApiKeySchema } from '$lib/modules/api-keys/api-key.schema.js';
+  import { Button, Badge, Card, CardHeader, CardTitle, CardContent, Input, Label, Alert } from '@beeblock/svelar/ui';
+
+  let { data, form: actionData }: PageProps = $props();
+  let apiKeys = $derived(data.apiKeys);
+  // svelte-ignore state_referenced_locally
+  let showCreateForm = $state(Boolean(actionData?.createKeyForm && actionData.data === null));
+  // svelte-ignore state_referenced_locally
+  let generatedKey = $state(actionData?.data && 'plainTextKey' in actionData.data ? actionData.data.plainTextKey : '');
+  // svelte-ignore state_referenced_locally
+  let feedback = $state(actionData?.meta.message ?? '');
+  // svelte-ignore state_referenced_locally
+  let failed = $state(actionData?.data === null);
+  let showCopyAlert = $state(false);
+
+  // svelte-ignore state_referenced_locally
+  const {
+    form: createKeyForm,
+    errors: createKeyErrors,
+    enhance: enhanceCreateKey,
+    submitting: creatingKey,
+  } = superForm(actionData?.createKeyForm ?? data.createKeyForm, {
+    validators: zod4Client(createApiKeySchema),
+    resetForm: true,
+    onResult: ({ result }) => {
+      if (result.type === 'success' || result.type === 'failure') {
+        feedback = result.data?.meta?.message ?? '';
+        failed = result.type === 'failure';
+        if (result.type === 'success' && typeof result.data?.data?.plainTextKey === 'string') {
+          generatedKey = result.data.data.plainTextKey;
+          showCreateForm = false;
+        }
+      }
+    },
+    onError: () => {
+      feedback = 'Unable to create an API key right now. Please try again.';
+      failed = true;
+    },
+  });
+
+  $effect(() => {
+    if (actionData?.data && 'plainTextKey' in actionData.data) {
+      generatedKey = actionData.data.plainTextKey;
+      showCreateForm = false;
+    }
+  });
+
+  // svelte-ignore state_referenced_locally
+  const { form: revokeKeyForm, errors: revokeKeyErrors, enhance: enhanceRevoke, submitting: revoking } = superForm(actionData?.revokeKeyForm ?? data.revokeKeyForm, {
+    validators: zod4Client(revokeApiKeySchema),
+    onSubmit: ({ formData }) => {
+      $revokeKeyForm.keyId = String(formData.get('keyId') ?? '');
+    },
+    onResult: ({ result }) => {
+      if (result.type === 'success' || result.type === 'failure') {
+        feedback = result.data?.meta?.message ?? '';
+        failed = result.type === 'failure';
+      }
+    },
+    onError: () => {
+      feedback = 'Unable to revoke this API key right now. Please try again.';
+      failed = true;
+    },
+  });
+
+  function copyToClipboard(text: string) {
+    navigator.clipboard.writeText(text);
+    showCopyAlert = true;
+    setTimeout(() => { showCopyAlert = false; }, 2000);
+  }
+</script>
+
+<svelte:head>
+  <title>API Keys</title>
+</svelte:head>
+
+<div class="space-y-8">
+  <div>
+    <h1 class="text-3xl font-bold text-foreground">API Keys</h1>
+    <p class="text-muted-foreground mt-1">Manage your API keys for programmatic access</p>
+  </div>
+
+  {#if showCopyAlert}
+    <Alert variant="default"><span class="text-sm">Copied to clipboard!</span></Alert>
+  {/if}
+
+  {#if feedback}
+    <Alert variant={failed ? 'destructive' : 'default'}><span class="text-sm" role="status">{feedback}</span></Alert>
+  {/if}
+  {#if $revokeKeyErrors.keyId}
+    <p class="text-xs text-red-600">{$revokeKeyErrors.keyId[0]}</p>
+  {/if}
+
+  {#if generatedKey}
+    <Alert variant="default">
+      <div class="space-y-2">
+        <p class="font-medium">API Key Created</p>
+        <p class="text-sm">Copy this key now. You won't be able to see it again.</p>
+        <div class="flex gap-2 mt-3">
+          <code class="flex-1 bg-muted px-3 py-2 rounded text-sm font-mono break-all">{generatedKey}</code>
+          <Button size="sm" variant="outline" onclick={() => copyToClipboard(generatedKey)}>Copy</Button>
+        </div>
+      </div>
+    </Alert>
+  {/if}
+
+  {#if showCreateForm}
+    <Card>
+      <CardHeader><CardTitle>Create New API Key</CardTitle></CardHeader>
+      <CardContent>
+        <form method="POST" action="?/create" {@attach fromAction(enhanceCreateKey)} class="space-y-4">
+          <div class="space-y-2">
+            <Label for="keyName">Key Name</Label>
+            <Input
+              id="keyName"
+              name="name"
+              placeholder="My API Key"
+              bind:value={$createKeyForm.name}
+              aria-invalid={$createKeyErrors.name ? 'true' : undefined}
+              disabled={$creatingKey}
+            />
+            {#if $createKeyErrors.name}<p class="text-xs text-red-600">{$createKeyErrors.name[0]}</p>{/if}
+          </div>
+          <div class="space-y-2">
+            <Label for="permissions">Permissions</Label>
+            <Input
+              id="permissions"
+              name="permissions"
+              placeholder="read,write"
+              bind:value={$createKeyForm.permissions}
+              aria-invalid={$createKeyErrors.permissions ? 'true' : undefined}
+              disabled={$creatingKey}
+            />
+            <p class="text-xs text-muted-foreground">Comma-separated: read, write, admin</p>
+            {#if $createKeyErrors.permissions}<p class="text-xs text-red-600">{$createKeyErrors.permissions[0]}</p>{/if}
+          </div>
+          <div class="flex gap-2">
+            <Button type="submit" disabled={$creatingKey}>{$creatingKey ? 'Creating...' : 'Create Key'}</Button>
+            <Button type="button" variant="outline" disabled={$creatingKey} onclick={() => { showCreateForm = false; }}>Cancel</Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  {:else}
+    <Button onclick={() => (showCreateForm = true)}>Create New Key</Button>
+  {/if}
+
+  <div class="space-y-4">
+    <h2 class="text-xl font-bold text-foreground">Your Keys ({apiKeys.length})</h2>
+
+    {#if apiKeys.length === 0}
+      <Card>
+        <CardContent class="pt-8 text-center">
+          <p class="text-muted-foreground text-sm">{data.loadError ?? 'No API keys yet. Create one to get started.'}</p>
+        </CardContent>
+      </Card>
+    {:else}
+      <div class="space-y-3">
+        {#each apiKeys as key (key.id)}
+          <Card>
+            <CardContent class="pt-6">
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex-1">
+                  <div class="flex items-center gap-2 mb-2">
+                    <h3 class="font-semibold text-foreground">{key.name}</h3>
+                    <Badge variant="default">Active</Badge>
+                  </div>
+                  <p class="font-mono text-xs bg-muted px-2 py-1 rounded inline-block mb-2">{key.prefix}........</p>
+                  <div class="flex gap-4 text-xs text-muted-foreground">
+                    <span>Created {new Date(key.createdAt).toLocaleDateString()}</span>
+                    <span>{key.lastUsedAt ? 'Last used ' + new Date(key.lastUsedAt).toLocaleDateString() : 'Never used'}</span>
+                  </div>
+                  {#if key.permissions.length > 0}
+                    <div class="flex gap-1 mt-2">
+                      {#each key.permissions as perm}
+                        <Badge variant="secondary" class="text-xs">{perm}</Badge>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+                <form method="POST" action="?/revoke" {@attach fromAction(enhanceRevoke)}>
+                  <input type="hidden" name="keyId" value={key.id} />
+                  <Button size="sm" variant="destructive" type="submit" disabled={$revoking}
+                    onclick={(e) => { if (!confirm('Revoke key "' + key.name + '"?')) e.preventDefault(); }}>
+                    {$revoking ? 'Revoking...' : 'Revoke'}
+                  </Button>
+                </form>
+              </div>
+            </CardContent>
+          </Card>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
+  <Card>
+    <CardHeader><CardTitle>Usage</CardTitle></CardHeader>
+    <CardContent>
+      <h4 class="font-medium text-foreground mb-2">Include your API key in the Authorization header</h4>
+      <code class="block bg-muted px-4 py-3 rounded text-sm font-mono overflow-x-auto">
+        curl -H "Authorization: Bearer sk_your_key_here" https://your-app.com/api/v1/data
+      </code>
+    </CardContent>
+  </Card>
+</div>

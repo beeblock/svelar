@@ -1,0 +1,12 @@
+import { FormRequest } from '@beeblock/svelar/forms';
+import { exportDataSchema } from './schemas.js';
+
+export class ExportDataRequest extends FormRequest<typeof exportDataSchema> {
+  rules() {
+    return exportDataSchema;
+  }
+
+  authorize(event: any): boolean {
+    return event.locals.user?.role === 'admin';
+  }
+}

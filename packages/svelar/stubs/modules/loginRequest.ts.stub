@@ -1,0 +1,13 @@
+import { FormRequest } from '@beeblock/svelar/routing';
+import { loginSchema, type LoginInput } from '$lib/modules/auth/schemas.js';
+import { LoginDto } from '$lib/modules/auth/LoginDto.js';
+
+export class LoginRequest extends FormRequest<typeof loginSchema, LoginDto> {
+  rules() {
+    return loginSchema;
+  }
+
+  passedValidation(data: LoginInput): LoginDto {
+    return new LoginDto(data);
+  }
+}
