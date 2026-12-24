@@ -3,8 +3,11 @@
  */
 
 import { Command, type CommandFlag } from '../Command.js';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import type { MigrationFile } from '../../database/Migration.js';
+import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+
+type MigrationConfig = { table: string; path: string };
 
 export class MigrateCommand extends Command {
   name = 'migrate';
@@ -22,10 +25,13 @@ export class MigrateCommand extends Command {
   /** Destructive flags that require --force in production */
   private destructiveFlags = ['reset', 'refresh', 'fresh'];
 
-  async handle(args: string[], flags: Record<string, any>): Promise<void> {
-    // Bootstrap the app (loads Connection.configure, Hash, etc.)
+  async handle(_args: string[], flags: Record<string, any>): Promise<void> {
+    const config = this.loadMigrationConfig();
     await this.bootstrap();
+    await this.runMigrations(config, flags);
+  }
 
+  protected async runMigrations(config: MigrationConfig, flags: Record<string, any>, deployment = false): Promise<void> {
     // Check production safety for destructive operations
     const activeDestructive = this.destructiveFlags.find((f) => flags[f]);
     if (activeDestructive && this.isProduction() && !flags.force) {
@@ -35,12 +41,15 @@ export class MigrateCommand extends Command {
     }
 
     // Dynamically import to avoid loading DB deps at CLI parse time
-    const migrationConfig = this.loadMigrationConfig();
     const { Migrator } = await import('../../database/Migration.js');
-    const migrator = new Migrator({ table: migrationConfig.table });
+    const migrator = new Migrator({ table: config.table });
 
-    const migrationsDir = join(process.cwd(), migrationConfig.path);
-    const migrations = await this.loadMigrations(migrationsDir);
+    const migrationsDir = join(process.cwd(), config.path);
+    const reverse = Boolean(flags.rollback || flags.reset || flags.refresh);
+    const migrations = await this.loadMigrations(migrationsDir, reverse);
+    if (!migrations.length && (deployment || reverse || flags.fresh)) {
+      throw new Error('Refusing to proceed with an empty migration directory: ' + migrationsDir);
+    }
 
     if (flags.status) {
       const status = await migrator.status(migrations);
@@ -147,65 +156,72 @@ export class MigrateCommand extends Command {
     }
   }
 
-  private loadMigrationConfig(): { table: string; path: string } {
+  protected loadMigrationConfig(): MigrationConfig {
     const defaults = {
       table: 'migrations',
       path: 'src/lib/database/migrations',
     };
     const configPath = join(process.cwd(), 'svelar.database.json');
 
-    if (!existsSync(configPath)) return defaults;
-
+    // A dangling link or unreadable config must not silently switch the catalog.
+    if (!lstatSync(configPath, { throwIfNoEntry: false })) return defaults;
+    let config;
     try {
-      const config = JSON.parse(readFileSync(configPath, 'utf-8'));
-      return {
-        table: config.migrations?.table ?? defaults.table,
-        path: config.migrations?.path ?? defaults.path,
-      };
-    } catch {
-      return defaults;
+      config = JSON.parse(readFileSync(configPath, 'utf-8'));
+    } catch (cause) {
+      throw new Error('Failed to read or parse svelar.database.json.', { cause });
     }
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      throw new TypeError('Expected an object in svelar.database.json.');
+    }
+    const { migrations = {} } = config;
+    if (!migrations || typeof migrations !== 'object' || Array.isArray(migrations)) {
+      throw new TypeError('Expected a migrations object in svelar.database.json.');
+    }
+    for (const key of ['table', 'path'] as const) {
+      const value = migrations[key];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new TypeError('Expected a non-empty string for migrations.' + key + ' in svelar.database.json.');
+      }
+      defaults[key] = value;
+    }
+    return defaults;
   }
 
-  private async loadMigrations(dir: string): Promise<any[]> {
+  private async loadMigrations(dir: string, reverse: boolean): Promise<MigrationFile[]> {
     let files: string[];
     try {
       files = readdirSync(dir)
-        .filter((f) => f.endsWith('.ts') || f.endsWith('.js'))
+        .filter((f) => !f.endsWith('.d.ts') && (f.endsWith('.ts') || f.endsWith('.js')))
         .sort();
-    } catch (err: any) {
-      this.warn(`Migrations directory not found: ${dir}`);
-      return [];
+    } catch (cause) {
+      throw new Error('Cannot read migrations directory: ' + dir, { cause });
     }
 
-    const migrations: any[] = [];
-
+    const migrations: MigrationFile[] = [];
+    const names = new Set<string>();
     for (const file of files) {
       const filePath = join(dir, file);
+      const name = file.replace(/\.(ts|js)$/, '');
+      if (!name || names.has(name)) throw new Error('Invalid or duplicate migration name: ' + file);
+      names.add(name);
       try {
+        if (!statSync(filePath).isFile()) throw new Error('Expected a migration file.');
         const module = await this.importUserModule(filePath);
-        const MigrationClass = [module.default, ...Object.values(module)].find(
-          (v: any) => typeof v === 'function' && v.prototype && typeof v.prototype.up === 'function'
+        const classes = [...new Set(Object.values(module))].filter(
+          (value): value is new () => MigrationFile['migration'] =>
+            typeof value === 'function' && typeof value.prototype?.up === 'function'
         );
-
-        if (MigrationClass) {
-          migrations.push({
-            name: file.replace(/\.(ts|js)$/, ''),
-            timestamp: file.split('_')[0],
-            path: filePath,
-            migration: new (MigrationClass as any)(),
-          });
-        } else {
-          this.warn(`No migration class found in: ${file}`);
+        if (classes.length !== 1) throw new Error('Expected exactly one migration class with up().');
+        const migration = new classes[0]();
+        if (typeof migration.up !== 'function' || (reverse && typeof migration.down !== 'function')) {
+          throw new Error(reverse ? 'Expected callable up() and down().' : 'Expected callable up().');
         }
-      } catch (err: any) {
-        let msg: string;
-        try {
-          msg = err instanceof Error ? err.message : String(err);
-        } catch {
-          msg = JSON.stringify(err) ?? 'Unknown error (non-stringifiable object)';
-        }
-        this.error(`Failed to load migration ${file}: ${msg}`);
+        migrations.push({ name, timestamp: file.split('_')[0], path: filePath, migration });
+      } catch (cause) {
+        const reason = cause instanceof Error ? ': ' + cause.message : '';
+        throw new Error('Failed to load migration ' + file + reason, { cause });
       }
     }
 

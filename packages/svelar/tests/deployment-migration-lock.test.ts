@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Connection } from '../src/database/Connection.js';
+import { Migrator } from '../src/database/Migration.js';
+import { Schema } from '../src/database/SchemaBuilder.js';
 import { CreateDeploymentLocksTable } from '../src/database/core/00000000_000049_create_deployment_locks_table.js';
 import { MigrationLock, MigrationLockBusyError, MigrationLockFoundationError } from '../src/deployment/MigrationLock.js';
 import { QueryBuilder } from '../src/orm/QueryBuilder.js';
@@ -62,5 +67,36 @@ describe('Persisted deployment migration ownership', () => {
     await foundation(); await expect(command.handle([], { check: true })).resolves.toBeUndefined();
     await expect(command.handle([], { check: true, connection: 'two' })).rejects.toBeInstanceOf(MigrationLockFoundationError);
     await expect(command.handle([], { fresh: true })).rejects.toThrow('forward');
+  });
+  it('rejects missing, empty and partial deployment catalogs, releases ownership and retries on the selected connection', async () => {
+    await foundation('two');
+    const cwd = process.cwd();
+    const root = await mkdtemp(join(tmpdir(), 'svelar-locked-migrate-'));
+    const options = { connectionName: 'two' };
+    const command = new LockedMigrateCommand();
+    const flags = { connection: 'two' };
+    try {
+      process.chdir(root);
+      await writeFile('svelar.database.json', JSON.stringify({ migrations: { path: 'steps' } }));
+      await command.handle([], { ...flags, check: true });
+      expect(await MigrationLock.inspect(options)).toBeNull();
+      await expect(command.handle([], flags)).rejects.toThrow('Cannot read migrations directory');
+      expect((await MigrationLock.inspect(options))?.owner).toBeNull();
+      await mkdir('steps');
+      await expect(command.handle([], flags)).rejects.toThrow('empty migration directory');
+      await writeFile('steps/001_ok.ts', 'export default class A { async up() {} }');
+      await writeFile('steps/002_bad.ts', 'export const notAMigration = true;');
+      await expect(command.handle([], flags)).rejects.toThrow('002_bad.ts');
+      expect(await MigrationLock.inspect(options)).toEqual({ owner: null, acquiredAt: null });
+      expect(await new Schema('two').hasTable('migrations')).toBe(false);
+      await rm('steps/002_bad.ts');
+      await command.handle([], flags);
+      expect(await new Migrator('two').getRanMigrations()).toEqual(['001_ok']);
+      expect(await new Schema('one').hasTable('migrations')).toBe(false);
+      expect((await MigrationLock.inspect(options))?.owner).toBeNull();
+    } finally {
+      process.chdir(cwd);
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
