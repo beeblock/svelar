@@ -125,6 +125,14 @@ function snapshotArrayBinding(value: any): any {
   return Array.isArray(value) ? value.map(snapshotBinding) : value;
 }
 
+function comparableChunkKey(value: unknown, column: string): string | number | bigint | boolean {
+  if (value instanceof Date) value = value.getTime();
+  if (value instanceof Uint8Array) return Buffer.from(value).toString('hex');
+  if (typeof value === 'string' || typeof value === 'bigint' || typeof value === 'boolean'
+    || (typeof value === 'number' && Number.isFinite(value))) return value;
+  throw new Error(`chunkById requires a non-null scalar "${column}" key in every selected row.`);
+}
+
 function scopeColumn(name: string): string {
   if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name)) {
     throw new TypeError('Global scopes require unqualified column names.');
@@ -939,27 +947,47 @@ export class QueryBuilder<TModel = any> {
     }
   }
 
+  /** Seek by one projected, non-null unique key. Other sort columns cannot define this cursor. */
   async chunkById(
     size: number,
     callback: (items: TModel[], lastId: any) => Promise<boolean | void>,
     column: string = this.modelClass?.primaryKey ?? 'id',
   ): Promise<void> {
-    let lastId: any = null;
+    const direction = this.orderClauses.find((order) => !order.raw && order.column === column)?.direction ?? 'asc';
+    if (direction !== 'asc' && direction !== 'desc') throw new TypeError('Invalid chunkById order direction.');
+    const key = column.slice(column.lastIndexOf('.') + 1);
+    let cursor: unknown;
 
     for (;;) {
       const cloned = this.cloneForHelper();
-      cloned.orderClauses = [];
+      cloned.orderClauses = [{ column, direction }];
       cloned.limitValue = size;
-      cloned.orderBy(column, 'asc');
-      if (lastId !== null && lastId !== undefined) {
-        cloned.where(column, '>', lastId);
+      if (cursor !== undefined) {
+        cloned.offsetValue = null;
+        cloned.where(column, direction === 'desc' ? '<' : '>', cursor);
       }
 
       const results = await cloned.get();
       if (results.length === 0) break;
 
+      // Seek on stored values, not model casts (e.g. a text key "03" cast to 3).
+      const pageStart = cursor === undefined ? undefined : comparableChunkKey(cursor, column);
+      let previous = pageStart;
+      for (const row of results as any[]) {
+        cursor = typeof row?.getOriginal === 'function' ? row.getOriginal(key) : row?.[key];
+        const current = comparableChunkKey(cursor, column);
+        // Only the database knows the collation and whether text represents a numeric column.
+        const reversed = (typeof current === 'number' || typeof current === 'bigint')
+          && (typeof previous === 'number' || typeof previous === 'bigint')
+          && (direction === 'desc' ? current > previous : current < previous);
+        if (current === pageStart || current === previous || reversed) {
+          throw new Error(`chunkById key "${column}" did not advance in ${direction} order.`);
+        }
+        previous = current;
+      }
+      cursor = snapshotBinding(cursor);
       const last = results[results.length - 1] as any;
-      lastId = typeof last?.getAttribute === 'function' ? last.getAttribute(column) : last?.[column];
+      const lastId = typeof last?.getAttribute === 'function' ? last.getAttribute(key) : last[key];
       const shouldContinue = await callback(results, lastId);
       if (shouldContinue === false || results.length < size) break;
     }
