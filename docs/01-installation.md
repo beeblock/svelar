@@ -23,6 +23,23 @@ That's it. The CLI scaffolds a complete SvelteKit + Svelar project, installs dep
 
 The installer stops at the first failed step and prints the remaining commands. Run them from the created directory after correcting the error. `npm run ui:install` pins the shadcn-svelte CLI to `1.8.2`; the remote component catalog can still change.
 
+### Starter Modules
+
+```bash
+npx @beeblock/svelar new public-site --modules=none --features=none
+npx @beeblock/svelar new journal --modules=auth
+npx @beeblock/svelar new workspace --modules=auth,teams
+npx @beeblock/svelar new console --modules=auth,permissions
+```
+
+Omitting `--modules` is equivalent to `all`. Interactive setup also asks for these modules. This choice is separate from driver dependencies.
+
+- `none`: public home, health, readiness and traffic endpoints, with no user accounts, demo credentials or authenticated routes. Session and CSRF protection remain in place.
+- `auth`: authentication, personal dashboard and posts with owner-only edit/delete gates. Register an account; the starter does not seed demo accounts without permissions.
+- Add `teams` for team management and invitations, or `permissions` for RBAC, API keys, operations and the admin dashboard. Both require explicit `auth`. Without teams, the admin dashboard accepts platform assignments only.
+
+Commit `svelar.modules.json` with your app. Scaffold updates respect the selected layout and modules. Projects without this file keep the historical full template. This is a generation choice, not an access-control switch: editing the file does not remove installed code or data or migrate an existing app.
+
 ### Optional Drivers
 
 ```bash
@@ -314,6 +331,8 @@ Svelar 0.8.2 adds Meilisearch `^0.64.2` alongside `^0.62.0 || ^0.63.0`, and Bull
 ```bash
 npm view @beeblock/svelar@latest peerDependencies --json
 npm install @beeblock/svelar@latest 'meilisearch@^0.63.0'
+# Restore generated Kit bindings before bootstrapping the CLI or running migrations.
+npx svelte-kit sync
 npx svelar update --dry-run
 ```
 

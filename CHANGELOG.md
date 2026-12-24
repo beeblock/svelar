@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Choose starter modules independently of drivers with `new --modules`. Updates preserve the selection; existing projects keep the full scaffold by default.
 - Select optional drivers and Docker files during scaffolding, or add search, storage, PDF and queue dependencies later with `install:*`.
 - Opt-in request, job and query diagnostics with rolling p95, repeated-query candidates and optional tracing.
 - Public export compatibility checks and generated-app verification against the packed release candidate.

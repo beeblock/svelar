@@ -12,6 +12,7 @@ Existing Kit 2 apps retain core's Node.js `>=22.12.0` runtime floor. New Kit 3 a
 ## Non-Negotiable Rules
 
 - Use `new --interactive` or `--db=sqlite|postgres|mysql --features=all|none|queue,search,storage,pdf --docker` when choosing infrastructure. Driver selection never removes auth or permission checks.
+- Use `new --modules=all|none|auth|auth,teams|auth,permissions` for application modules, separately from `--features`. Inspect `svelar.modules.json` first; do not add excluded routes or assume demo logins. On Kit 3 run `npx svelte-kit sync` after installing dependencies and before migrations.
 - On existing apps preview `npx svelar install:queue --dry-run` (also `install:pdf`, `install:search`, `install:storage`). Review the environment, bootstrap and deployment separately; these commands do not enable services.
 - Use `databaseConfig` for generated defaults. Verify the selected URL before migration and leave `DB_PREPARE=false` unless the PostgreSQL endpoint supports prepared statements. Keep demo accounts restricted to explicitly local/test environments.
 - Performance diagnostics are opt-in and process-local. Use bounded, non-identifying labels and restrict access to snapshots. Repeated SQL templates are investigation leads, not proof of N+1.
