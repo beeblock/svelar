@@ -8,3 +8,7 @@ export { uuidv7, ulid, isUuidv7, isUlid, uuidv7Timestamp, ulidTimestamp } from '
 export { singleton } from './singleton.js';
 export { Pipeline, type Pipe, type PipeFunction, type PipeEntry } from './Pipeline.js';
 export { ApplicationContext, type ApplicationContextSnapshot } from './Context.js';
+export {
+  Performance, type PerformanceOptions, type PerformanceScope, type PerformanceEvent,
+  type PerformanceOperation, type PerformanceSnapshot, type PerformanceTracer,
+} from './Performance.js';

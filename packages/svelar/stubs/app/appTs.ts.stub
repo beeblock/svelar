@@ -16,6 +16,7 @@ import { Queue } from '@beeblock/svelar/queue';
 import { JobMonitor } from '@beeblock/svelar/queue/JobMonitor';
 import { Audit } from '@beeblock/svelar/audit';
 import { Log } from '@beeblock/svelar/logging';
+import { Performance } from '@beeblock/svelar/support';
 import { Search } from '@beeblock/svelar/search';
 import { ApiKeys } from '@beeblock/svelar/api-keys';
 import { Webhooks, WebhookInbox } from '@beeblock/svelar/webhooks';
@@ -39,6 +40,11 @@ import { EventServiceProvider } from './lib/shared/providers/EventServiceProvide
 import './lib/modules/auth/gates.js';
 
 await config.loadFromDirectory('config');
+Performance.configure({
+  enabled: process.env.PERFORMANCE_ENABLED === 'true',
+  slowQueryMs: Number(process.env.PERFORMANCE_SLOW_QUERY_MS ?? 100),
+  repeatThreshold: Number(process.env.PERFORMANCE_REPEAT_THRESHOLD ?? 5),
+});
 Permissions.registerManifest(permissionManifest);
 
 // ── Database ───────────────────────────────────────────────

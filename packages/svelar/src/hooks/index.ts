@@ -46,6 +46,7 @@ import { SessionMiddleware, DatabaseSessionStore, type SessionStore } from '../s
 import { AuthenticateMiddleware, type AuthManager } from '../auth/Auth.js';
 import { ErrorHandler, type ErrorHandlerConfig } from '../errors/Handler.js';
 import { ApplicationContext } from '../support/Context.js';
+import { Performance } from '../support/Performance.js';
 import { DeploymentRuntime } from '../deployment/Runtime.js';
 
 // ── Types ──────────────────────────────────────────────────
@@ -282,14 +283,14 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
   const errorHandler = new ErrorHandler({ debug, ...errorConfig });
 
   // Create the svelar handle
-  const svelarHandle = createSvelarHooks({
+  const svelarHandle = buildSvelarHooks({
     middleware: defaultMiddleware as any[],
     namedMiddleware: namedMiddleware as any,
     onError: (error, event) => errorHandler.handle(error, event),
   });
 
   // Build the final handle (with optional i18n)
-  let finalHandle: any;
+  let finalHandle = svelarHandle;
 
   if (i18n) {
     const {
@@ -307,10 +308,9 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
       });
 
     finalHandle = sequence(i18nHandle, svelarHandle);
-  } else {
-    finalHandle = svelarHandle;
   }
 
+  const handleRequest = observeRequests(finalHandle);
   return {
     handle: async ({ event, resolve }: any): Promise<Response> => {
       if (DeploymentRuntime.isDraining()) return new Response(null, { status: 503, headers: { 'Retry-After': '1', 'Cache-Control': 'no-store' } });
@@ -321,7 +321,7 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
       return ApplicationContext.runIsolated({ requestId, correlationId }, async () => {
         event.locals ??= {};
         ErrorHandler.bindForRequest(event, errorHandler);
-        const response = await finalHandle({ event, resolve });
+        const response = await handleRequest({ event, resolve });
         try {
           response.headers.set('x-request-id', requestId);
         } catch {
@@ -341,6 +341,18 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
  * For advanced use when you want full control over the middleware stack.
  */
 export function createSvelarHooks(hookConfig: SvelarHooksConfig = {}) {
+  return observeRequests(buildSvelarHooks(hookConfig));
+}
+
+// Wrap the complete pipeline once, including i18n when createSvelarApp composes it.
+function observeRequests(handle: ReturnType<typeof buildSvelarHooks>): typeof handle {
+  // Unmatched requests stay aggregate-only. Never substitute a pathname or request URL.
+  return input => Performance.enabled
+    ? Performance.run('request', () => handle(input), input.event.route?.id)
+    : handle(input);
+}
+
+function buildSvelarHooks(hookConfig: SvelarHooksConfig) {
   const stack = new MiddlewareStack();
 
   // Register global middleware

@@ -51,6 +51,7 @@ import { redisBackend, supportsNativeDeduplication } from './BullMQCompatibility
 import { createRequire } from 'node:module';
 import { QueryBuilder } from '../orm/QueryBuilder.js';
 import { ApplicationContext, type ApplicationContextSnapshot } from '../support/Context.js';
+import { Performance } from '../support/Performance.js';
 import { heartbeatConfig, startWorkerHeartbeat, type WorkerHeartbeatConfig } from './BullMQTelemetry.js';
 import { FailedJobStore, type FailedJobRecord } from './FailedJobStore.js';
 import { metadataRow } from './Metadata.js';
@@ -352,12 +353,16 @@ function withJobContext<T>(queuedJob: QueuedJob, callback: () => T): T | Promise
   }, callback);
 }
 
+function runJobAttempt(job: Job, jobClass: string): Promise<void> {
+  return Performance.enabled ? Performance.run('job', () => job.handle(), jobClass) : job.handle();
+}
+
 async function handleQueuedJob(queuedJob: QueuedJob): Promise<void> {
   queuedJob.job.id = queuedJob.id;
   queuedJob.job.queue = queuedJob.queue;
   queuedJob.job.maxAttempts = queuedJob.maxAttempts;
 
-  await withJobContext(queuedJob, () => queuedJob.job.handle());
+  await withJobContext(queuedJob, () => runJobAttempt(queuedJob.job, queuedJob.jobClass));
 }
 
 // ── Job Base Class ─────────────────────────────────────────
@@ -470,8 +475,6 @@ class SyncDriver implements QueueDriverInterface {
   constructor(private failedStore?: FailedJobRecorder) {}
 
   async push(queuedJob: QueuedJob): Promise<void> {
-    let lastError: Error | null = null;
-
     for (let attempt = queuedJob.attempts + 1; attempt <= queuedJob.maxAttempts; attempt += 1) {
       queuedJob.attempts = attempt;
       queuedJob.job.attempts = attempt;
@@ -480,16 +483,14 @@ class SyncDriver implements QueueDriverInterface {
         await handleQueuedJob(queuedJob);
         return;
       } catch (error) {
-        lastError = error as Error;
         if (attempt < queuedJob.maxAttempts) {
           await withJobContext(queuedJob, () => queuedJob.job.retrying(attempt));
+          continue;
         }
+        const failure = error instanceof Error ? error : new Error('Sync job rejected with a non-Error value.', { cause: error });
+        try { await withJobContext(queuedJob, () => queuedJob.job.failed(failure)); }
+        finally { await this.failedStore?.store(queuedJob, failure); }
       }
-    }
-
-    if (lastError) {
-      await withJobContext(queuedJob, () => queuedJob.job.failed(lastError!));
-      await this.failedStore?.store(queuedJob, lastError);
     }
   }
   async pop(): Promise<QueuedJob | null> { return null; }
@@ -1023,7 +1024,7 @@ class RedisDriver implements QueueDriverInterface {
             await bullJob.updateProgress(update);
           },
         }, async () => {
-          try { await jobInstance.handle(); }
+          try { await runJobAttempt(jobInstance, data.jobClass); }
           catch (error) {
             if (jobInstance.attempts < jobInstance.maxAttempts) {
               await jobInstance.retrying(jobInstance.attempts);
@@ -2128,7 +2129,7 @@ class ChainedJob extends Job {
   }
 
   async handle(): Promise<void> {
-    for (const job of this.remainingJobs) {
+    for (const [index, job] of this.remainingJobs.entries()) {
       let lastError: unknown;
       let succeeded = false;
 
@@ -2136,7 +2137,8 @@ class ChainedJob extends Job {
         job.attempts = attempt;
 
         try {
-          await job.handle();
+          // A chain is itself queued, but each member attempt has its own repeat budget.
+          await runJobAttempt(job, this.names[index]);
           succeeded = true;
           break;
         } catch (error) {

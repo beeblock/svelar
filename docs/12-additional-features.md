@@ -317,6 +317,25 @@ The command boots the application, requires an explicitly configured enabled dat
 
 New apps register a normal `PruneLogs` scheduled task every five minutes. The task honors `LOG_PRUNE_ENABLED=false` and runs only for `LogViewer.isConfigured()`, `LogViewer.enabled` and shared-database scope. Generated bootstrap reads `LOG_RETENTION_SECONDS`, `LOG_PRUNE_BATCH_SIZE` and `LOG_PRUNE_MAX_BATCHES`; review those policies before running the scheduler. Existing apps must explicitly register the task in their common scheduler registry or schedule `log:prune` themselves after reviewing retention, migration and backup requirements. A package update does not overwrite their scheduler. There is no automatic retention timer in `Log.configure()` or `LogViewer.configure()`.
 
+## Performance Diagnostics
+
+New apps can opt in with `PERFORMANCE_ENABLED=true`. The generated dashboard shows a performance section for authorized health viewers when enabled. For an existing app, configure the recorder once in `src/app.ts`:
+
+```ts
+import { Performance } from '@beeblock/svelar/support';
+
+Performance.configure({
+  enabled: process.env.PERFORMANCE_ENABLED === 'true',
+  slowQueryMs: 100,
+  repeatThreshold: 5,
+  sampleSize: 256,
+});
+```
+
+Use `Performance.snapshot()` inside a protected server operation. It reports per-process counts, failures, rolling p95 durations, cumulative CPU microseconds, memory bytes and recent query diagnostics. A web process cannot see a separate worker's in-memory samples. Restarting or reconfiguring resets the window. Pass a compatible OpenTelemetry `tracer` to record spans, or `onEvent` for slow queries and repeated-query candidates. No exporter is installed automatically.
+
+The recorder groups repeated SQL templates within a request or job. Fingerprints do not contain SQL text or bindings. A repeat is an investigation lead, not proof of N+1. Use stable labels for `Performance.measure('cache.read', () => cache.get(key))`, never customer data. Generated environment overrides: `PERFORMANCE_SLOW_QUERY_MS` and `PERFORMANCE_REPEAT_THRESHOLD`.
+
 ## Notifications
 
 Send notifications via email, database, and custom channels.

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ApplicationContext } from '../support/Context.js';
+import { Performance } from '../support/Performance.js';
 import { makePgArray } from 'drizzle-orm/pg-core/utils/array';
 
 function postgresArrayValue(value: unknown): unknown {
@@ -281,8 +282,13 @@ class ConnectionManager {
   /**
    * Execute raw SQL
    */
-  async raw(sql: string, bindings: any[] = [], connectionName?: string): Promise<any> {
-    const db = await this.connection(connectionName);
+  raw(sql: string, bindings: any[] = [], connectionName?: string): Promise<any> {
+    if (!Performance.enabled) return this.executeRaw(sql, bindings, connectionName);
+    return Performance.query(sql, this.resolveConnectionName(connectionName), () => this.executeRaw(sql, bindings, connectionName));
+  }
+
+  private async executeRaw(sql: string, bindings: any[], connectionName?: string): Promise<any> {
+    await this.connection(connectionName);
     const config = this.getConfig(connectionName);
 
     switch (config.driver) {

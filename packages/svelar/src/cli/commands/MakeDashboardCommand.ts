@@ -91,6 +91,7 @@ export class MakeDashboardCommand extends Command {
     const open = protectedScreen ? 'capabilityAccess.guardLayout(async (event: Parameters<PageServerLoad>[0])' : 'async (event)';
     return `${decision?.public ? '// svelar:public - functional RBAC exemption only; dashboard authorization remains.\n' : ''}${imports}import { error } from '@sveltejs/kit';
 import { authorizeDashboard } from '@beeblock/svelar/dashboard';
+import { Performance } from '@beeblock/svelar/support';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ${open} => {
@@ -104,7 +105,10 @@ export const load: PageServerLoad = ${open} => {
   const logQuery = new URLSearchParams({ limit: '25', offset: selection.logOffset || '0' });
   for (const key of ['level', 'channel', 'search', 'correlationId'] as const) if (selection[key]) logQuery.set(key, selection[key]);
   const endpoints: Record<string, string> = { console: '/api/admin/console' };
-  if (tab === 'overview') { endpoints.stats = '/api/admin/stats'; endpoints.health = '/api/admin/health'; }
+  if (tab === 'overview') {
+    event.depends('svelar:dashboard-overview');
+    endpoints.stats = '/api/admin/stats'; endpoints.health = '/api/admin/health';
+  }
   if (tab === 'queues') { endpoints.stats = '/api/admin/stats'; endpoints.queue = '/api/admin/queue?' + queueQuery; }
   if (tab === 'scheduler') endpoints.scheduler = '/api/admin/scheduler?' + new URLSearchParams({ limit: '25', offset: selection.taskOffset || '0', processOffset: selection.processOffset || '0' });
   if (tab === 'logs') endpoints.logs = '/api/admin/logs?' + logQuery;
@@ -118,9 +122,15 @@ export const load: PageServerLoad = ${open} => {
   }
   const panels = await Promise.all(Object.entries(endpoints).map(async ([name, url]) => {
     try {
-      const response = await event.fetch(url);
+      const response = await event.fetch(url, name === 'health' ? { redirect: 'manual' } : undefined);
       const payload = await response.json();
       if (!response.ok) return [name, { data: null, meta: payload.meta ?? {}, error: payload.meta?.message ?? 'Panel unavailable.' }] as const;
+      // Only expose local telemetry after the health endpoint's own capability check.
+      if (name === 'health' && response.status === 200 && !response.redirected
+          && Array.isArray(payload.data?.dependencies) && Performance.enabled) {
+        event.setHeaders({ 'cache-control': 'private, no-store' });
+        return [name, { data: { ...payload.data, performance: Performance.snapshot() }, meta: payload.meta ?? {}, error: '' }] as const;
+      }
       return [name, { data: payload.data, meta: payload.meta ?? {}, error: '' }] as const;
     } catch { return [name, { data: null, meta: {}, error: 'Panel unavailable.' }] as const; }
   }));
@@ -132,10 +142,10 @@ export const load: PageServerLoad = ${open} => {
   private dashboardPageSvelteTemplate(ddd = false): string {
     const patternAlias = ddd ? '$lib/shared/components/patterns' : '$lib/components/patterns';
     return `<script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { fromAction } from 'svelte/attachments';
   import { page } from '$app/state';
-  import { goto, replaceState } from '$app/navigation';
+  import { goto, invalidate, replaceState } from '$app/navigation';
   import { apiFetch } from '@beeblock/svelar/http';
   import CapabilityEditor from '${patternAlias}/CapabilityEditor.svelte';
   import type { ManifestCapability, ManifestAlias } from '${patternAlias}/contracts.js';
@@ -144,6 +154,7 @@ export const load: PageServerLoad = ${open} => {
   import { dashboardRoleCreateSchema, dashboardUserAccessSchema, dashboardUserRoleSchema, dashboardUserCapabilitySchema } from '@beeblock/svelar/dashboard/schemas';
   import type { DashboardRoleCreateInput, DashboardUserRoleInput, DashboardUserCapabilityInput } from '@beeblock/svelar/dashboard/schemas';
   import type { DashboardUserAccess } from '@beeblock/svelar/dashboard';
+  import type { PerformanceSnapshot } from '@beeblock/svelar/support';
   import { zod4Client, type ClientValidationAdapter } from 'sveltekit-superforms/adapters';
   import { superForm, type SuperForm } from 'sveltekit-superforms/client';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -185,7 +196,7 @@ export const load: PageServerLoad = ${open} => {
   interface Template {name: string; label: string; scope: 'team' | 'platform'; defaults: 'all' | string[];}
   interface Confirmation {title: string; message: string; url: string; method: string; body?: unknown; panel: string; key: string; form?: 'roleCreate' | 'userAccess';}
   let { data }: { data: PageData } = $props();
-  let panels = $state<Record<string, Panel>>({});
+  let panels = $state<Record<string, Panel>>(untrack(() => data.panels));
   let pending = $state<Record<string, boolean>>({});
   let feedback = $state<Record<string, string>>({});
   let failures = $state<Record<string, string>>({});
@@ -248,6 +259,7 @@ export const load: PageServerLoad = ${open} => {
   const snapshotMatches = $derived(userAccess !== null && userAccess.scope === grantScope && userAccess.teamId === (grantScope === 'team' ? grantTeamId : undefined));
   const directGrants = $derived((userAccess?.directCapabilities ?? []).filter(name => name.toLowerCase().includes(directSearch.toLowerCase())));
   const queueSummary = $derived(record(record(panels.stats?.data).queue));
+  const runtime = $derived(record(panels.health?.data).performance as PerformanceSnapshot | undefined);
   const queueAggregate = $derived(record(queueSummary.aggregate));
   const queueAggregateCounts = $derived(record(queueAggregate.counts));
   const queueDiscovery = $derived(record(queueSummary.discovery));
@@ -298,9 +310,14 @@ export const load: PageServerLoad = ${open} => {
   async function refresh(name: string) {
     const key = 'read:'+name; if (pending[key] || !endpoint(name)) return;
     pending[key] = true;
-    try { const response = await apiFetch(endpoint(name)); const body = await response.json(); if (!response.ok) throw new Error(body.meta?.message ?? 'Unavailable.');
+    try {
+      if (tab === 'overview' && name === 'stats') { await invalidate('svelar:dashboard-overview'); return; }
+      const response = await apiFetch(endpoint(name)); const body = await response.json(); if (!response.ok) throw new Error(body.meta?.message ?? 'Unavailable.');
       panels[name] = {data:body.data,meta:body.meta ?? {},error:''}; }
-    catch (error) { panels[name] = {data:null,meta:{},error:error instanceof Error ? error.message : 'Unavailable.'}; }
+    catch (error) {
+      if (tab === 'overview' && name === 'stats') delete panels.health;
+      panels[name] = {data:null,meta:{},error:error instanceof Error ? error.message : 'Unavailable.'};
+    }
     finally { pending[key] = false; }
   }
   async function command(item: Confirmation) {
@@ -474,6 +491,33 @@ export const load: PageServerLoad = ${open} => {
         {#if panels.health?.error}<p class="error" role="alert">{panels.health.error}</p>{/if}
         <h2>System</h2><dl class="metrics"><div><dt>Status</dt><dd>{String(record(panels.health?.data).status??'Unknown')}</dd></div><div><dt>Uptime (seconds)</dt><dd>{count(record(panels.health?.data).uptime)}</dd></div><div><dt>Memory (MiB)</dt><dd>{typeof record(record(panels.health?.data).memory).rss==='number'?count(Number(record(record(panels.health?.data).memory).rss)/1048576):'Unknown'}</dd></div></dl>
         <div class="table-scroll" role="region" aria-label="Dependency observations" {@attach fromAction(focusableScrollRegion)}><table><thead><tr><th>Dependency</th><th>Status</th><th>Scope / observation</th><th>Latency</th></tr></thead><tbody>{#each rows<{name:string;status:string;latencyMs:number|null;scope?:string;reason?:string}>(record(panels.health?.data).dependencies) as dependency}<tr><td>{dependency.name}</td><td>{dependency.status}</td><td>{dependency.scope??'Unknown'}<small>{dependency.reason??''}</small></td><td>{count(dependency.latencyMs)} ms</td></tr>{:else}<tr><td colspan="4">Dependency observations unavailable.</td></tr>{/each}</tbody></table></div>
+        {#if runtime?.enabled}
+          <h2>Performance</h2>
+          <p class="scope">This web process only · Rolling p95 · CPU time since process start</p>
+          <dl class="metrics">
+            <div><dt>CPU (seconds)</dt><dd>{count((runtime.cpuUsage.user+runtime.cpuUsage.system)/1000000)}</dd></div>
+            <div><dt>Heap used (MiB)</dt><dd>{count(runtime.memoryUsage.heapUsed/1048576)}</dd></div>
+            <div><dt>Slow queries</dt><dd>{count(runtime.slowQueries)}</dd></div>
+            <div><dt>Repeated query candidates</dt><dd>{count(runtime.repeatCandidates)}</dd></div>
+          </dl>
+          {#if runtime.untrackedQueries}<p class="scope">Queries outside repeat tracking limits: {count(runtime.untrackedQueries)}</p>{/if}
+          <div class="table-scroll" role="region" aria-label="Operation timings" {@attach fromAction(focusableScrollRegion)}>
+            <table><thead><tr><th>Operation</th><th>Calls</th><th>Failures</th><th>Samples</th><th>p95 (ms)</th></tr></thead>
+              <tbody>{#each runtime.operations as operation}
+                <tr><td>{operation.name}</td><td>{count(operation.count)}</td><td>{count(operation.failures)}</td><td>{count(operation.samples)}</td><td>{count(operation.p95Ms)}</td></tr>
+              {:else}<tr><td colspan="5">No completed operations.</td></tr>{/each}</tbody>
+            </table>
+          </div>
+          <details><summary>Recent query observations ({count(runtime.recent.length)})</summary>
+            <div class="table-scroll" role="region" aria-label="Recent query observations" {@attach fromAction(focusableScrollRegion)}>
+              <table><thead><tr><th>Time</th><th>Observation</th><th>Scope</th><th>Fingerprint</th><th>Duration (ms)</th></tr></thead>
+                <tbody>{#each runtime.recent.slice().reverse() as observation}
+                  <tr><td>{time(observation.timestamp)}</td><td>{observation.type==='slow-query'?'Slow query':'Repeat candidate ('+count(observation.occurrences)+')'}{observation.failed?' · Failed':''}</td><td>{observation.template??observation.scope??'Unscoped'}</td><td>{observation.fingerprint.slice(0,12)}</td><td>{count(observation.durationMs)}</td></tr>
+                {:else}<tr><td colspan="5">No recent query observations.</td></tr>{/each}</tbody>
+              </table>
+            </div>
+          </details>
+        {/if}
       {:else if tab==='queues'}
         {#if panels.stats?.error}<p class="error" role="alert">{panels.stats.error}<button class="command" onclick={()=>void refresh('stats')}><RotateCcw size={16}/>Retry topology</button></p>{/if}
         <p class="scope">Queue coverage: {String(queueSummary.coverage??'Unknown')} · Known queues {count(queueSummary.registryCount)}{queueSummary.truncated?' · topology truncated':''}</p>
