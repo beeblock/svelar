@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { NewCommandTemplates as T } from './NewCommandTemplates.js';
 import { transformScaffoldFile } from './NewCommand.js';
+import { includesStarterFile, parseModules, readStarter, renderStarter } from '../StarterModules.js';
 import { MakeDashboardCommand } from './MakeDashboardCommand.js';
 import { CapabilityScaffold } from '../CapabilityScaffold.js';
 import { UiPatternTemplates } from './UiPatternTemplates.js';
@@ -243,7 +244,8 @@ export class UpdateCommand extends Command {
     }
 
     // Detect project structure
-    const isDDD = existsSync(join(cwd, 'src', 'lib', 'modules'));
+    const starter = readStarter(cwd);
+    const isDDD = starter ? !starter.flat : existsSync(join(cwd, 'src', 'lib', 'modules'));
 
     // Read project name from package.json
     let projectName = 'app';
@@ -257,7 +259,7 @@ export class UpdateCommand extends Command {
     this.log('');
 
     // Build file manifest
-    const allFiles = this.getFileManifest(isDDD, projectName);
+    const allFiles = this.getFileManifest(isDDD, projectName, starter?.modules);
 
     // Filter by category if specified
     const filtered = categoryFilter
@@ -751,15 +753,16 @@ export class UpdateCommand extends Command {
     this.table(['Status', 'File', 'Category', 'Description'], rows);
   }
 
-  private getFileManifest(isDDD: boolean, projectName: string): ScaffoldFile[] {
+  private getFileManifest(isDDD: boolean, projectName: string, modules = parseModules('all')): ScaffoldFile[] {
     const files: ScaffoldFile[] = [];
     const validation = this.validationProvider();
 
     const add = (path: string, content: () => string, category: ScaffoldFile['category'], description: string, ownership: 'framework' | 'user' = 'framework') => {
+      if (!includesStarterFile(path, modules)) return;
       const transformedPath = transformScaffoldFile(path, '', !isDDD).path;
       const file: ScaffoldFile = {
         path: transformedPath,
-        content: () => transformScaffoldFile(path, T.applyValidationProvider(T.reviewedAccess(path, content()), validation, path), !isDDD).content,
+        content: () => transformScaffoldFile(path, T.applyValidationProvider(T.reviewedAccess(path, renderStarter(path, content(), modules)), validation, path), !isDDD).content,
         category,
         description,
         ownership: ['domain', 'page', 'route'].includes(category) ? 'user' : ownership,
@@ -772,6 +775,7 @@ export class UpdateCommand extends Command {
     // ── Config ──
     // app.ts and hooks.server.ts are user-owned — users add their own bootstrap code
     add('src/app.ts', () => T.appTs(), 'config', 'Application bootstrap', 'user');
+    if (!modules.auth) add('src/lib/shared/repositories/ReadinessRepository.ts', () => T.readinessRepository(), 'domain', 'Public starter database readiness');
     add('src/svelar.d.ts', () => T.appDts(), 'config', 'Application locals types', 'user');
     add('src/hooks.server.ts', () => T.hooksServerTs(), 'config', 'SvelteKit hooks', 'user');
     add('vite.config.ts', () => T.viteConfig(), 'config', 'Vite configuration', 'user');

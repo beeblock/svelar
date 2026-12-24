@@ -13,6 +13,7 @@ import { MakeDashboardCommand } from './MakeDashboardCommand.js';
 import { UiPatternTemplates } from './UiPatternTemplates.js';
 import { CapabilityScaffold } from '../CapabilityScaffold.js';
 import { scaffoldOptions } from '../ScaffoldOptions.js';
+import { includesStarterFile, renderStarter, starterFile, starterConfig } from '../StarterModules.js';
 import { MakeDockerCommand } from './MakeDockerCommand.js';
 
 async function chooseValidationProvider(raw: unknown): Promise<ValidationProvider> {
@@ -56,6 +57,7 @@ export class NewCommand extends Command {
     { name: 'flat', description: 'Use flat folder structure instead of DDD modules', type: 'boolean' as const },
     { name: 'db', description: 'Default database: sqlite, postgres or mysql', type: 'string' as const },
     { name: 'features', description: 'Optional drivers: all, none or search,storage,pdf,queue', type: 'string' as const },
+    { name: 'modules', description: 'Starter: all, none or auth with optional teams,permissions', type: 'string' as const },
     { name: 'docker', description: 'Generate Docker files for the selected services', type: 'boolean' as const },
     { name: 'interactive', description: 'Prompt for project options', type: 'boolean' as const },
     { name: 'validation', alias: 'v', description: 'Validation library: zod or valibot', type: 'string' as const, default: '' },
@@ -79,7 +81,7 @@ export class NewCommand extends Command {
       throw new Error(`Directory "${projectName}" already exists.`);
     }
 
-    const { flat, db, selected, docker } = await scaffoldOptions(flags);
+    const { flat, db, selected, docker, modules } = await scaffoldOptions(flags);
     const validationProvider = await chooseValidationProvider(flags.validation);
     const structureLabel = flat ? 'flat' : 'DDD modular';
 
@@ -90,7 +92,9 @@ export class NewCommand extends Command {
     // Templates always use DDD paths internally. When --flat is set,
     // both the file path and import paths are transformed automatically.
     const write = (dddPath: string, content: string) => {
-      const validationContent = T.applyValidationProvider(T.reviewedAccess(dddPath, content), validationProvider, dddPath);
+      if (!includesStarterFile(dddPath, modules)) return;
+      const source = renderStarter(dddPath, content, modules);
+      const validationContent = T.applyValidationProvider(T.reviewedAccess(dddPath, source), validationProvider, dddPath);
       const { path: relativePath, content: transformedContent } = transformScaffoldFile(dddPath, validationContent, flat);
       const fullPath = join(projectDir, relativePath);
       mkdirSync(join(fullPath, '..'), { recursive: true });
@@ -115,7 +119,7 @@ export class NewCommand extends Command {
       'tests/unit', 'tests/feature', 'tests/e2e', 'src/lib/factories',
     ] : [
       '', 'src', 'src/lib',
-      ...['auth', 'posts', 'admin', 'api-keys', 'team'].flatMap((mod) => [
+      ...['auth', 'posts', 'admin', 'api-keys', 'team'].filter(mod => includesStarterFile(`src/lib/modules/${mod}/`, modules)).flatMap((mod) => [
         `src/lib/modules/${mod}/contracts/schemas`,
         `src/lib/modules/${mod}/domain/events`,
         `src/lib/modules/${mod}/domain/models`,
@@ -186,6 +190,11 @@ export class NewCommand extends Command {
     write('.claude/skills/svelar-specialist/SKILL.md', T.claudeSvelarSkill());
     write('svelar.database.json', JSON.stringify({ ...JSON.parse(T.svelarDatabaseJson()), default: db }, null, 2) + '\n');
     write('svelar.validation.json', T.validationConfig(validationProvider));
+    write(starterFile, starterConfig(modules, flat));
+    if (!modules.auth) {
+      if (!flat) write('src/lib/modules/.gitkeep', '');
+      write('src/lib/shared/repositories/ReadinessRepository.ts', T.readinessRepository());
+    }
     write('components.json', T.componentsJson());
     write('src/lib/utils.ts', T.utilsCn());
 
@@ -326,14 +335,14 @@ export class NewCommand extends Command {
     write('src/routes/api/webhooks/incoming/[source]/+server.ts', T.apiIncomingWebhooks());
     write('src/routes/api/internal/broadcast/+server.ts', T.apiInternalBroadcast());
     const dashboard = new MakeDashboardCommand();
-    const permissionPath = flags.flat ? 'permissions' : 'shared/permissions';
+    const permissionPath = flat ? 'permissions' : 'shared/permissions';
     write(`src/lib/${permissionPath}/manifest.ts`, T.permissionManifest(dashboard.capabilityActions()));
-    for (const file of CapabilityScaffold.supportFiles(!flags.flat, { platformOwner: {
+    for (const file of CapabilityScaffold.supportFiles(!flat, { platformOwner: {
       module: '$lib/modules/auth/PlatformIdentityService.js', exported: 'verifyPlatformOwner',
     } })) write(file.path, file.content);
     for (const file of dashboard.files({ public: false, resource: 'operations', scope: 'platform', route: '/admin/dashboard' },
       `$lib/${permissionPath}/access.server.js`)) write(file.path, file.content);
-    for (const file of UiPatternTemplates.files(undefined, !flags.flat)) write(file.path, file.content);
+    for (const file of UiPatternTemplates.files(undefined, !flat)) write(file.path, file.content);
 
 
     // ── 10. Jobs ──────────────────────────────────────────

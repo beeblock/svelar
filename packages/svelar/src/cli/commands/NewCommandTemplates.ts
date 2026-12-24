@@ -237,6 +237,8 @@ export class NewCommandTemplates {
 
 	static appTs(): string { return stub('app/appTs.ts.stub'); }
 
+	static readinessRepository(): string { return stub('modules/readinessRepository.ts.stub'); }
+
 	static hooksServerTs(): string { return stub('app/hooksServerTs.ts.stub'); }
 
 	static envExample(): string { return stub('app/envExample.env.stub'); }

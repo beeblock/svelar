@@ -1,0 +1,7 @@
+import { QueryBuilder } from '@beeblock/svelar/orm';
+
+export class ReadinessRepository {
+  async probe(): Promise<void> {
+    await new QueryBuilder('sessions').select('id').limit(1).get();
+  }
+}
