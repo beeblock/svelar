@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { checkCpuBudget, smokeCandidate } from './npm-release-smoke.mjs';
+import { mysqlFixtureKey } from './release-smoke.mjs';
+
+test('only a trusted MySQL public PEM may cross the fixture environment boundary', () => {
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = publicKey.export({ format: 'pem', type: 'spki' });
+  assert.equal(mysqlFixtureKey(pem), pem.trim());
+  assert.equal(mysqlFixtureKey(pem + '\0'), pem.trim());
+  assert.throws(() => mysqlFixtureKey(pem.replace('\n', '\n\0')));
+  assert.throws(() => mysqlFixtureKey(''));
+  assert.throws(() => mysqlFixtureKey('-----BEGIN PUBLIC KEY-----\ninvalid\n-----END PUBLIC KEY-----'));
+});
 
 test('CPU guard requires a large non-overlapping regression, and rejects malformed measurements', () => {
   const sample = (min, median, max) => ({ cpuUsPerOperation: { min, median, max } });

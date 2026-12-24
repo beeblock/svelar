@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -134,6 +134,8 @@ class SmokeServices {
 			const service = await this.startMysql();
 			return {
 				DB_DRIVER: 'mysql',
+				// Trust only the key from our own container, not the unauthenticated SQL connection.
+				DB_MYSQL_SERVER_PUBLIC_KEY: mysqlFixtureKey(docker(['exec', service.name, 'cat', '/var/lib/mysql/public_key.pem'])),
 				DB_HOST: '127.0.0.1',
 				DB_PORT: String(service.port),
 				DB_NAME: 'svelar_db',
@@ -3399,6 +3401,16 @@ function valueFor(name) {
 		if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
 	}
 	return undefined;
+}
+
+export function mysqlFixtureKey(file) {
+	// MySQL 8 can append a C terminator, which cannot be passed through spawn's env.
+	const pem = file.replace(/\0+$/, '').trim();
+	if (!pem.startsWith('-----BEGIN PUBLIC KEY-----') || !pem.endsWith('-----END PUBLIC KEY-----')
+		|| pem.includes('\0') || createPublicKey(pem).asymmetricKeyType !== 'rsa') {
+		throw new Error('Expected an RSA public key from the MySQL fixture');
+	}
+	return pem;
 }
 
 function docker(commandArgs) {
