@@ -176,6 +176,9 @@ class ConnectionManager {
   private transactionClients = new AsyncLocalStorage<Map<string, any>>();
   private transactionFrames = new AsyncLocalStorage<Map<string, TransactionFrame>>();
   private sqliteTransactions = new Map<string, Promise<void>>();
+  // Large repeated INSERTs can allocate native bytecode faster than V8 collects it.
+  // Keep one plan per better-sqlite3 client; run() clears its positional bindings.
+  private sqliteBulk = new WeakMap<object, { sql: string; statement: { run(...values: unknown[]): unknown } } | null>();
   private openingConnections = new Map<string, Promise<ActiveConnection>>();
   private implicitConnection = new AsyncLocalStorage<string>();
   private savepointId = 0;
@@ -296,6 +299,15 @@ class ConnectionManager {
         const client = await this.rawClient(connectionName);
         const safeBindings = normalizeDatabaseBindings(bindings, 'sqlite');
         const execute = async () => {
+          if (sql.startsWith('INSERT INTO "') && sql.length <= 128 * 1024 && sql.includes('?), (?')
+            && safeBindings.length > 0 && !/[';:/@$-]/.test(sql) && this.sqliteBulk.has(client)) {
+            let plan = this.sqliteBulk.get(client);
+            if (plan?.sql !== sql) {
+              plan = { sql, statement: client.prepare(sql) };
+              this.sqliteBulk.set(client, plan);
+            }
+            return plan.statement.run(...safeBindings);
+          }
           const stmt = client.prepare(sql);
           // DDL/mutations use run(); queries use all().
           const trimmed = sql.trimStart().toUpperCase();
@@ -500,6 +512,7 @@ class ConnectionManager {
       sqlite.pragma('foreign_keys = ON');
 
       const db = drizzle(sqlite);
+      this.sqliteBulk.set(sqlite, null);
       return { drizzle: db, config, rawClient: sqlite };
     } catch (betterSqliteErr) {
       // Fall back to Node.js built-in sqlite (v22+)

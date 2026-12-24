@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Connection, type DatabaseDriver } from '../src/database/Connection.js';
 import { QueryBuilder, TenantModel } from '../src/orm/index.js';
 import { ApplicationContext } from '../src/support/Context.js';
+import { Migration } from '../src/database/Migration.js';
 
 class UpsertRecord extends TenantModel { static table = 'records'; }
 
@@ -12,6 +13,38 @@ function configure(driver: DatabaseDriver): void {
 afterEach(() => { vi.restoreAllMocks(); ApplicationContext.clear(); });
 
 describe('Upsert write boundaries', () => {
+  it('reuses only the last SQLite bulk plan and binds fresh values even after a failed batch', async () => {
+    configure('sqlite');
+    const migration = new class extends Migration {
+      async up() {
+        await this.schema.createTable('records', table => {
+          table.increments('id');
+          table.string('title');
+        });
+      }
+      async down() { await this.schema.dropTable('records'); }
+    }();
+    try {
+      await migration.up();
+      const prepare = vi.spyOn(await Connection.rawClient(), 'prepare');
+      const insert = (...ids: number[]) => new QueryBuilder('records').insertMany(
+        ids.map(id => ({ id, title: 'record-' + id })),
+      );
+      await insert(1, 2);
+      await expect(insert(3, 2)).rejects.toThrow(/unique/i);
+      await insert(3, 4);
+      expect(prepare).toHaveBeenCalledTimes(1);
+      await insert(5, 6, 7);
+      await insert(8, 9);
+      expect(prepare).toHaveBeenCalledTimes(3);
+      expect(await new QueryBuilder('records').orderBy('id').get()).toEqual(
+        Array.from({ length: 9 }, (_, i) => ({ id: i + 1, title: 'record-' + (i + 1) })),
+      );
+    } finally {
+      await Connection.disconnect();
+    }
+  });
+
   it.each(['sqlite', 'postgres', 'mysql'] as const)('guards every %s conflict update by tenant ownership', async (driver) => {
     configure(driver);
     const raw = vi.spyOn(Connection, 'raw').mockResolvedValue([]);
