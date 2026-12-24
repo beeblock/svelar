@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Reuse one parameterized bulk insert plan per better-sqlite3 connection to bound native memory growth during repeated batches.
+- Generated app and CLI database settings respect connection URLs. PostgreSQL preparation now requires explicit opt-in in generated configuration.
+- Generated seeders separate reference data from local demo identities. New app setup stops at the first failed command. The UI installer pins shadcn-svelte 1.8.2 and generated Svelte markup uses attachments.
+- Password reset claims, account updates and refresh revocation are atomic. Migration discovery validates the catalog before destructive operations.
+- Queue recovery preserves unknown leases and chains wait for failure hooks. Cursor pagination rejects missing keys and applies offsets once. Failed promotions preserve the retained deployment plan.
+
+### Added
+
+- Select optional drivers and Docker files during scaffolding, or add search, storage, PDF and queue dependencies later with `install:*`.
+- Opt-in request, job and query diagnostics with rolling p95, repeated-query candidates and optional tracing.
+- Public export compatibility checks and generated-app verification against the packed release candidate.
+
 ## [0.8.2] - 2026-12-23
 
 ### Changed
