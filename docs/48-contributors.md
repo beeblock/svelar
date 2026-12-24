@@ -38,6 +38,8 @@ Keep repository and generated-app agent instructions aligned with public runtime
 
 Svelar-specific skills take precedence over generic Svelte examples: thin routes, controllers, shared-schema Superforms/FormRequests, DTOs, actions/services, repositories and resources remain required. Maintain ESM import paths, Tailwind 4 configuration, custom-primary-key auth identity, awaited global exception reporting and isolated asynchronous factories in the generated instructions. Regenerate packaged Claude skills when their source/references change, and prove fresh installed apps receive the current instructions. Worker recovery claims require owned native processes and public adapters; cache/realtime readiness is not proof of distributed delivery.
 
+Static app templates live in `packages/svelar/stubs` and ship with the npm package. Keep dynamic generation and provider/layout transforms in the CLI. Verify changes against the packed artifact, not just a source checkout. Run `node scripts/core-audit-inventory.mjs` for a direct-import inventory. It cannot measure line coverage or prove a feature works.
+
 ## Documentation Sync
 
 When documentation changes in this repository, mirror the equivalent changes in:

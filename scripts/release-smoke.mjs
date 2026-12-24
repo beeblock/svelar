@@ -12,11 +12,14 @@ import { certifyGenerators, certifyRuntimeCommands, recordVerificationStep } fro
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..');
 const corePackageRoot = join(repoRoot, 'packages/svelar');
-const testingRoot = resolve(repoRoot, '../svelar-testing-area');
+const testingArea = resolve(repoRoot, '../svelar-testing-area');
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isolated = isMain && process.argv.includes('--isolated') && !process.argv.some(arg => arg === '--help' || arg === '-h');
+if (isolated) mkdirSync(testingArea, { recursive: true });
+const testingRoot = isolated ? mkdtempSync(join(testingArea, 'release-smoke-')) : testingArea;
 const appsRoot = join(testingRoot, 'apps');
 const artifactsRoot = join(testingRoot, '.artifacts');
 const dockerConfigRoot = join(testingRoot, '.docker-config');
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 let smokeArtifact;
 
 const args = new Set(process.argv.slice(2));
@@ -76,6 +79,8 @@ Options:
   --skip-certification   Skip injected generated-app certification tests.
   --skip-cli-help        Skip checking every generated app svelar command help screen.
   --browser              Run real browser smoke after app checks.
+  --install-browser      Install the generated app's Playwright Chromium before browser or upgrade checks.
+  --isolated             Use a fresh unique testing directory, retaining logs and app files.
   --prod                 When used with --browser, test the adapter-node production server.
   --headed               Open a visible Chromium window for browser smoke.
   --slow-mo <ms>         Delay browser actions during browser smoke.
@@ -561,6 +566,10 @@ function smokeApp(target, tarballPath) {
 	if (!skipShadcn) {
 		section(`Installing UI components for ${target.name}`);
 		run('npm', ['run', 'ui:install'], { cwd: appDir });
+	}
+
+	if (args.has('--install-browser') && (runBrowser || upgradeFrom)) {
+		run(join(appDir, 'node_modules/.bin/playwright'), ['install', 'chromium'], { cwd: appDir });
 	}
 
 	if (!skipCliHelp) {

@@ -22,15 +22,16 @@ jobs:
       matrix:
         node: ['22.18.0', '24']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm install --global npm@11.21.3
       - run: npm ci --workspace=packages/svelar --workspace=packages/svelar-stripe --workspace=packages/svelar-social-auth --include-workspace-root
       - run: npm ls --all
-      - run: node --test scripts/npm-release.test.mjs
+      - run: node --test --test-concurrency=1 scripts/npm-release.test.mjs scripts/npm-release-smoke.test.mjs scripts/core-audit-inventory.test.mjs scripts/public-api-compatibility.test.mjs
+      - run: node scripts/public-api-compatibility.mjs
       - run: npm run lint -w packages/svelar
       - run: npm run build
       - run: npm run build -w packages/svelar-stripe -w packages/svelar-social-auth
@@ -69,6 +70,33 @@ jobs:
       - id: pack
         if: steps.change.outputs.bump == 'true'
         run: node scripts/npm-release.mjs
+      - name: Verify generated DDD Zod and flat Valibot apps against the packed candidate
+        if: steps.change.outputs.bump == 'true'
+        timeout-minutes: 25
+        env:
+          VERSION: ${{ steps.pack.outputs.version }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
+          PREVIOUS: ${{ steps.pack.outputs.latest }}
+        run: nice -n 10 node scripts/npm-release-smoke.mjs "$RUNNER_TEMP/svelar.tgz" "$VERSION" "$INTEGRITY" "$PREVIOUS"
+      - name: Exercise the packed CLI, production browser and previous npm release
+        if: steps.change.outputs.bump == 'true'
+        timeout-minutes: 45
+        env:
+          PREVIOUS: ${{ steps.pack.outputs.latest }}
+          RAYON_NUM_THREADS: '2'
+          GOMAXPROCS: '2'
+        run: |
+          nice -n 10 node scripts/release-smoke.mjs --isolated --tarball "$RUNNER_TEMP/svelar.tgz" --app ddd --cli-execution --install-browser --browser --prod
+          nice -n 10 node scripts/release-smoke.mjs --isolated --tarball "$RUNNER_TEMP/svelar.tgz" --app flat --validation valibot --install-browser --upgrade-from "$PREVIOUS"
+      - name: Verify PostgreSQL through PgBouncer, Redis, search, PDF, S3 and MySQL
+        if: steps.change.outputs.bump == 'true'
+        timeout-minutes: 45
+        env:
+          RAYON_NUM_THREADS: '2'
+          GOMAXPROCS: '2'
+        run: |
+          nice -n 10 node scripts/release-smoke.mjs --isolated --tarball "$RUNNER_TEMP/svelar.tgz" --app flat --db postgres --services --pgbouncer --redis --meilisearch --gotenberg --s3
+          nice -n 10 node scripts/release-smoke.mjs --isolated --tarball "$RUNNER_TEMP/svelar.tgz" --app ddd --db mysql --services
       - if: steps.pack.outputs.version != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
