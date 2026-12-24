@@ -36,7 +36,7 @@ describe('Legacy admin redirects and operational shell bounds',()=>{
     it.each(['client','server'] as const)('compiles the thin legacy shell and operational console for %s',generate=>{
       for(const source of [T.adminLayoutSvelte(),T.adminPageSvelte(),consoleUi]) {
         const result=compile(T.applyValidationProvider(source,provider),{generate,filename:'admin-page.svelte'});
-        expect(result.js.code.length).toBeGreaterThan(0);expect(result.warnings.filter(item=>item.code.startsWith('a11y'))).toEqual([]);
+        expect(result.js.code.length).toBeGreaterThan(0);expect(result.warnings).toEqual([]);
       }
     });
   });
@@ -53,9 +53,14 @@ describe('Legacy admin redirects and operational shell bounds',()=>{
     const nodes=elements(parse(consoleUi,{modern:true}).fragment);
     for(const label of ['User directory','Permission roles','Queue jobs','Scheduler tasks']) {
       const region=nodes.find(node=>attribute(node,'aria-label')===label)!;expect(region).toBeTruthy();expect(attribute(region,'role')).toBe('region');
-      expect(region.attributes.some(item=>item.type==='UseDirective'&&item.name==='focusableScrollRegion')).toBe(true);
+      expect(region.attributes.find(item=>item.type==='AttachTag')).toMatchObject({
+        expression: { type:'CallExpression', callee:{ name:'fromAction' }, arguments:[{ name:'focusableScrollRegion' }] },
+      });
     }
-    expect(consoleUi).toContain('aria-current=');expect(consoleUi).toContain('class:collapsed={sidebarCollapsed}');
+    expect(consoleUi).toContain('aria-current=');expect(consoleUi).toContain("class={['console-shell', { collapsed: sidebarCollapsed }]}");
+    expect(consoleUi).toContain('class={{ open: sidebarOpen }}');
+    expect(consoleUi).toContain('class={{ active: tab===item.value }}');
+    expect(consoleUi).toContain('<item.icon size={17}/>');
   });
   it.each([['queue','queues'],['jobs','queues'],['roles','permissions'],['schedule','scheduler'],['tasks','scheduler'],['scheduler','scheduler'],['logs','logs']])('redirects legacy tab %s to %s without losing scope/pagination',async(before,after)=>{
     const {run,can}=load(T.adminPageServer());

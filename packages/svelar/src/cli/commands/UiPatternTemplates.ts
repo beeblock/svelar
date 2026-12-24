@@ -192,6 +192,7 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
     return `<script lang="ts">
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import type { Snippet } from 'svelte';
+  import { fromAction } from 'svelte/attachments';
   import { focusableScrollRegion } from '${alias}/helpers.js';
   interface Props { open?: boolean; title: string; description: string; children: Snippet; footer?: Snippet; pending?: boolean }
   let { open = $bindable(false), title, description, children, footer, pending = false }: Props = $props();
@@ -200,7 +201,7 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
 <Dialog.Root bind:open>
   <Dialog.Content showCloseButton={!pending} escapeKeydownBehavior={pending ? 'ignore' : 'close'} onInteractOutside={(event) => { if (pending) event.preventDefault(); }} onOpenAutoFocus={() => { origin = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onCloseAutoFocus={(event) => { if (origin?.isConnected) { event.preventDefault(); origin.focus(); } }} class="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 rounded-lg p-0 sm:max-w-2xl">
     <Dialog.Header class="shrink-0 border-b px-5 py-4 pr-12"><Dialog.Title class="break-words text-lg">{title}</Dialog.Title><Dialog.Description class="break-words">{description}</Dialog.Description></Dialog.Header>
-    <div role="region" aria-label={title} use:focusableScrollRegion class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{@render children()}</div>
+    <div role="region" aria-label={title} {@attach fromAction(focusableScrollRegion)} class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{@render children()}</div>
     {#if footer}<Dialog.Footer class="shrink-0 flex-wrap border-t px-5 py-4">{@render footer()}</Dialog.Footer>{/if}
   </Dialog.Content>
 </Dialog.Root>
@@ -256,6 +257,7 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
   import Search from '@lucide/svelte/icons/search';
   import type { Snippet } from 'svelte';
   import type { TableColumn, TableQuery } from '${alias}/contracts.js';
+  import { fromAction } from 'svelte/attachments';
   import { focusableScrollRegion } from '${alias}/helpers.js';
   interface Props { rows: readonly Row[]; columns: readonly TableColumn<Row>[]; getRowId: (row: Row) => string | number; query: TableQuery; total: number;
     label: string; loading?: boolean; error?: string; pageSizes?: readonly number[]; filters?: Snippet; onquery: (query: TableQuery) => void | Promise<void>; onretry?: () => void | Promise<void> }
@@ -284,7 +286,7 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
       {#if filters}{@render filters()}{/if}
     </form>
     {#if error || notice}<p role="alert" class="text-sm text-destructive">{error || notice}</p>{#if onretry}<Button type="button" variant="outline" disabled={busy} onclick={retry}><RefreshCw class="size-4" />Retry</Button>{/if}{/if}
-    <div role="group" aria-label={label + ' table'} use:focusableScrollRegion class="max-w-full overflow-x-auto rounded-md border focus-visible:outline-2 focus-visible:outline-ring">
+    <div role="group" aria-label={label + ' table'} {@attach fromAction(focusableScrollRegion)} class="max-w-full overflow-x-auto rounded-md border focus-visible:outline-2 focus-visible:outline-ring">
       <Table.Root class="w-full min-w-[40rem] table-fixed">
         <Table.Header><Table.Row>{#each columns as column (column.key)}<Table.Head class="whitespace-normal break-words" aria-sort={query.sort === column.key ? query.direction === 'asc' ? 'ascending' : 'descending' : 'none'}>
           {#if column.sortable}<Button type="button" variant="ghost" class="max-w-full px-0" disabled={busy} onclick={() => change({ page: 1, sort: column.key, direction: query.sort === column.key && query.direction === 'asc' ? 'desc' : 'asc' })}><span class="truncate">{column.label}</span><ArrowUpDown class="size-4 shrink-0" /></Button>{:else}{column.label}{/if}
@@ -322,6 +324,9 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
   let pending = $state<string[]>([]); const notices = new SvelteMap<string, string>();
   let refreshing = $state(false); let refreshError = $state('');
   const busy = $derived(loading || refreshing);
+  const rows = $derived(operations.map((operation) => ({
+    operation, progress: operationProgress(operation.progress, operation.total), href: operationHref(operation.returnUrl),
+  })));
   async function refresh() {
     if (busy || !onrefresh) return; refreshing = true; refreshError = '';
     try { await onrefresh(); } catch { refreshError = 'Unable to load operations. Please retry.'; } finally { refreshing = false; }
@@ -336,7 +341,7 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
 <section aria-label="Operations" aria-busy={busy} class="min-w-0">
   <header class="flex items-center justify-between gap-3 border-b pb-2"><h2 class="text-base font-semibold">Operations</h2>{#if onrefresh}<Button type="button" variant="ghost" size="icon" title="Refresh operations" aria-label="Refresh operations" disabled={busy} onclick={refresh}><RefreshCw class="size-4" /></Button>{/if}</header>
   {#if error || refreshError}<p role="alert" class="py-3 text-sm text-destructive">{error || refreshError}</p>{/if}
-  <ul class="divide-y">{#each operations as operation (operation.id)}{@const progress = operationProgress(operation.progress, operation.total)}{@const href = operationHref(operation.returnUrl)}
+  <ul class="divide-y">{#each rows as { operation, progress, href } (operation.id)}
     <li class="min-w-0 space-y-2 py-3"><div class="flex flex-wrap items-start gap-2"><span class="min-w-0 flex-1 break-words text-sm font-medium">{operation.label}</span><Badge variant={operation.state === 'failed' ? 'destructive' : 'secondary'} class="rounded-md">{operation.state}</Badge></div>
       {#if operation.state === 'running'}{#if progress !== null}<Progress value={progress} aria-label={operation.label + ' progress'} /><span class="text-xs text-muted-foreground">{operation.progress} / {operation.total}</span>{:else}<span role="status" class="flex items-center gap-2 text-sm"><LoaderCircle class="size-4 motion-safe:animate-spin" />Running</span>{/if}{/if}
       {#if operation.error && operation.state === 'failed'}<p role="alert" class="break-words text-sm text-destructive">{operation.error}</p>{/if}
@@ -372,7 +377,10 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
   const entries = $derived(scopedCatalog(catalog, scope));
   const current = $derived(mode === 'system' ? profileSelection(defaults, exclusions, inclusions) : value);
   const selected = $derived(new Set(current));
-  const groups = $derived([...new Set(entries.map((item) => item.group))].sort());
+  const groups = $derived([...new Set(entries.map((item) => item.group))].sort().map((group) => ({
+    group,
+    screens: entries.filter((item) => item.kind === 'screen' && item.group === group && (matches(item) || screenItems(item.screen).some(matches))),
+  })));
   const stale = $derived([...new Set([...current, ...inclusions, ...exclusions].filter((name) => !entries.some((item) => item.name === name)))].sort());
   const legacy = $derived(aliases.filter((alias) => alias.scope === scope && alias.capabilities.every((name) => entries.some((item) => item.name === name))));
   function matches(item: ManifestCapability) { return (item.label + ' ' + item.name + ' ' + item.group).toLowerCase().includes(search.trim().toLowerCase()); }
@@ -396,7 +404,7 @@ export function profileOverrides(catalog: readonly ManifestCapability[], selecte
   <section aria-label="Capabilities" class="min-w-0 space-y-4">
     <div class="flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1 space-y-1"><Label for={baseId + '-search'}>Search capabilities</Label><Input id={baseId + '-search'} bind:value={search} disabled={disabled} /></div><span aria-live="polite" class="text-sm text-muted-foreground">{current.filter((name) => entries.some((item) => item.name === name)).length} selected</span></div>
     {#if error || notice}<p role="alert" class="text-sm text-destructive">{error || notice}</p>{/if}
-    {#each groups as group}{@const screens = entries.filter((item) => item.kind === 'screen' && item.group === group && (matches(item) || screenItems(item.screen).some(matches)))}
+    {#each groups as { group, screens }}
       {#if screens.length}<section class="min-w-0 space-y-2" aria-label={group}><h3 class="break-words text-sm font-semibold">{group}</h3>{#each screens as screen (screen.name)}
         <fieldset class="min-w-0 border-b pb-3"><legend class="flex w-full flex-wrap items-center gap-2 py-2"><Checkbox id={baseId + '-' + screen.name} checked={selected.has(screen.name)} disabled={disabled} onCheckedChange={(checked) => choose([screen.name], checked)} /><Label for={baseId + '-' + screen.name} class="min-w-0 flex-1 break-words font-medium">{screen.label}</Label>
           {#each [{ icon: CheckCheck, checked: true, label: 'Select all ' + screen.label }, { icon: SquareMinus, checked: false, label: 'Clear ' + screen.label }] as action}<Tooltip.Root><Tooltip.Trigger>{#snippet child({ props })}<Button {...props} type="button" variant="ghost" size="icon" aria-label={action.label} disabled={disabled} onclick={() => choose(screenItems(screen.screen).map((item) => item.name), action.checked)}><action.icon class="size-4" /></Button>{/snippet}</Tooltip.Trigger><Tooltip.Content>{action.label}</Tooltip.Content></Tooltip.Root>{/each}

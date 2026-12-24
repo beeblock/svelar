@@ -16,16 +16,20 @@ function helpers() {
 }
 
 describe('Optional operational UI templates', () => {
-  it.each(uiPatternNames)('compiles %s for client/server without accessibility warnings', (pattern) => {
+  it.each(uiPatternNames)('compiles %s for client/server without warnings', (pattern) => {
     const file = UiPatternTemplates.files([pattern], true).find((file) => file.path.endsWith('.svelte'))!;
     for (const generate of ['client', 'server'] as const) {
       const result = compile(file.content, { filename: file.path, generate });
-      expect(result.warnings.filter((warning) => warning.code.startsWith('a11y') || warning.code === 'state_referenced_locally')).toEqual([]);
+      expect(result.warnings).toEqual([]);
     }
     expect(file.content).not.toContain('fetch(');
     expect(file.content).not.toContain('toast(');
     expect(file.content).not.toContain('@beeblock/svelar/ui');
     expect(file.content).toContain('$lib/components/ui/');
+    if (pattern === 'dialog' || pattern === 'server-table') {
+      expect(file.content).toContain("import { fromAction } from 'svelte/attachments'");
+      expect(file.content).toContain('{@attach fromAction(focusableScrollRegion)}');
+    }
   });
 
   it('keeps DDD/flat aliases and partial selections self-contained', () => {

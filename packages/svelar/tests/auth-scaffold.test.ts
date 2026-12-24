@@ -441,6 +441,17 @@ function renderAuthPage(template: () => string, data: any, actionData?: any, pro
 }
 
 describe('Auth page rendering', () => {
+  it.each([undefined, '/brand.svg'])('only renders the illustrated layout with a brand image (%s)', (imageUrl) => {
+    const compiled = compile(T.authFrame(), { generate: 'server', filename: 'AuthFrame.svelte' });
+    expect(compiled.warnings).toEqual([]);
+    const frame = evaluate(compiled.js.code, { 'svelte/internal/server': svelteServer }).default;
+    const presentation = { brand: { name: 'Acme', imageUrl }, providers: [] };
+    const { body } = render(frame, { props: { presentation, children: () => {} } });
+    expect(body).toContain('class="auth-frame');
+    expect(body.includes('illustrated')).toBe(Boolean(imageUrl));
+    expect(body.includes('src="/brand.svg"')).toBe(Boolean(imageUrl));
+  });
+
   it.each<ValidationProvider>(['zod', 'valibot'])('preserves encoded destinations in every auth-mode link (%s)', (provider) => {
     const form = { data: { name: '', email: '', password: '', password_confirmation: '', code: '' }, errors: {} };
     const destination = '/invitations/team-token?source=mail#accept';

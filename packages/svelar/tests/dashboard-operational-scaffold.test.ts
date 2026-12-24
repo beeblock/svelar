@@ -12,7 +12,7 @@ describe('operational console scaffold source contracts',()=>{
     for(const file of files.filter(file=>file.path.endsWith('.svelte'))) {
       const result=compile(file.content,{filename:file.path,generate});
       expect(result.js.code.length).toBeGreaterThan(1000);
-      expect(result.warnings.filter(warning=>warning.code.startsWith('a11y'))).toEqual([]);
+      expect(result.warnings).toEqual([]);
     }
   });
   it('generates static capability wrappers before controller dispatch and a unique declaration for every operation',()=>{
@@ -37,7 +37,7 @@ describe('operational console scaffold source contracts',()=>{
     expect(ui).toContain('aria-current=');expect(ui).toContain('aria-labelledby="confirmation-title"');
   });
   it('binds parity fields and inline errors through shared Superforms schemas, not native required or old admin endpoints',()=>{
-    for(const value of ['@beeblock/svelar/dashboard/schemas','zod4Client','superForm<DashboardRoleCreateInput>','use:enhanceRoleCreate','use:enhanceUserRole','use:enhanceUserCapability',
+    for(const value of ['@beeblock/svelar/dashboard/schemas','zod4Client','superForm<DashboardRoleCreateInput>','{@attach fromAction(enhanceRoleCreate)}','{@attach fromAction(enhanceUserRole)}','{@attach fromAction(enhanceUserCapability)}',
       'bind:value={$roleCreateValues.name}','bind:value={$userRoleValues.roleId}','bind:value={$userCapabilityValues.capability}',
       '$roleCreateErrors.name','$userRoleErrors.roleId','$userCapabilityErrors.capability','managementBusy','available.assignRole','directGrants.slice(directOffset,directOffset+25)'])expect(ui).toContain(value);
     expect(ui).not.toMatch(/\brequired[\s/>]/);expect(ui).not.toContain('selectedCapability');expect(ui).not.toContain('selectedRole');
