@@ -11,6 +11,11 @@ Existing Kit 2 apps retain core's Node.js `>=22.12.0` runtime floor. New Kit 3 a
 
 ## Non-Negotiable Rules
 
+- Use `new --interactive` or `--db=sqlite|postgres|mysql --features=all|none|queue,search,storage,pdf --docker` when choosing infrastructure. Driver selection never removes auth or permission checks.
+- On existing apps preview `npx svelar install:queue --dry-run` (also `install:pdf`, `install:search`, `install:storage`). Review the environment, bootstrap and deployment separately; these commands do not enable services.
+- Use `databaseConfig` for generated defaults. Verify the selected URL before migration and leave `DB_PREPARE=false` unless the PostgreSQL endpoint supports prepared statements. Keep demo accounts restricted to explicitly local/test environments.
+- Performance diagnostics are opt-in and process-local. Use bounded, non-identifying labels and restrict access to snapshots. Repeated SQL templates are investigation leads, not proof of N+1.
+
 - Existing-app Kit 3 upgrades require `docs/50-upgrading-sveltekit3.md`, `update --migrate-sveltekit3 --dry-run`, explicit review and exact backups. The generated `SVELTEKIT3-MIGRATION.md` is the human/AI handoff; unsupported config and manual items remain unresolved even with `--force`. Preserve `.env`, data, migration history and validation provider. Do not install dependencies or overwrite custom files without the app owner's approval.
 - New Kit 3 apps use Vite plugin configuration, Superforms 3, explicit `$lib` aliases and optional `#lib/*` native imports. Existing Kit 2 apps may stay on Kit 2. Keep the tested TypeScript 6/Node 22 type baseline, not blindly latest majors.
 - Prefer public logging processors/viewer-only output, bulk inserts and bounded retention over private wrappers. Lean ORM rows bypass casts/hidden fields and require safe projections/resources. Queue indexing reduction changes successful-job visibility, not execution or dead-letter behavior. Review retention policies and run the additive migration before optional log idempotency.

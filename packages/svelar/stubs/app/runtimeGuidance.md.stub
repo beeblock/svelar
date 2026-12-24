@@ -1,5 +1,10 @@
 ## Production Runtime Contracts
 
+- Use `new --interactive` or `--db=sqlite|postgres|mysql --features=all|none|queue,search,storage,pdf --docker` when choosing infrastructure. Driver selection never removes auth or permission checks.
+- On existing apps preview `npx svelar install:queue --dry-run` (also `install:pdf`, `install:search`, `install:storage`). Review the environment, bootstrap and deployment separately; these commands do not enable services.
+- Use `databaseConfig` for generated defaults. Verify the selected URL before migration and leave `DB_PREPARE=false` unless the PostgreSQL endpoint supports prepared statements. Keep demo accounts restricted to explicitly local/test environments.
+- Performance diagnostics are opt-in and process-local. Use bounded, non-identifying labels and restrict access to snapshots. Repeated SQL templates are investigation leads, not proof of N+1.
+
 - Controllers, entities, routes and dashboards require an explicit capability decision: use `--capability=<resource>` with team/platform scope and page path, or a reviewed `--public` exemption. Public only exempts functional RBAC, never auth, policies, validation or CSRF.
 - Register literal capability manifests, seed catalogs/profiles, and guard endpoints before FormRequest parsing. System profiles evolve as defaults minus exclusions plus inclusions; custom profiles are exact. Verify platform ownership against current trusted account data.
 - User-bound API credentials restrict current user authority through verified `credentialCapabilities`. Service accounts require trusted tenant/actor context and cannot grant platform capabilities. Client snapshots are presentation only.

@@ -11,6 +11,11 @@ Existing Kit 2 apps retain core's Node.js `>=22.12.0` runtime floor. New Kit 3 a
 
 ## Non-Negotiable Rules
 
+- Use `new --interactive` or `--db=sqlite|postgres|mysql --features=all|none|queue,search,storage,pdf --docker` when choosing infrastructure. Driver selection never removes auth or permission checks.
+- On existing apps preview `npx svelar install:queue --dry-run` (also `install:pdf`, `install:search`, `install:storage`). Review the environment, bootstrap and deployment separately; these commands do not enable services.
+- Use `databaseConfig` for generated defaults. Verify the selected URL before migration and leave `DB_PREPARE=false` unless the PostgreSQL endpoint supports prepared statements. Keep demo accounts restricted to explicitly local/test environments.
+- Performance diagnostics are opt-in and process-local. Use bounded, non-identifying labels and restrict access to snapshots. Repeated SQL templates are investigation leads, not proof of N+1.
+
 - For a Kit major upgrade, read `docs/50-upgrading-sveltekit3.md` and preview `npx svelar update --migrate-sveltekit3 --dry-run`. Apply only reviewed edits with exact backups; custom configs and manual checklist items are not resolved by `--force`. Preserve secrets/data/schema history and Zod/Valibot choice. Use the app-specific `SVELTEKIT3-MIGRATION.md` as the AI handoff and record actual build/browser outcomes, not just codemod success.
 - New Kit 3 apps use Vite plugin configuration, Superforms 3, explicit `$lib` aliases and optional native `#lib/*` imports. Existing Kit 2 apps do not need an unrequested major upgrade. Keep the tested TypeScript 6 compiler API/Node 22 types; do not replace them with latest majors blindly.
 - Use public log processors/output/viewer options, bulk `LogViewer.addEntries`, bounded `log:prune` and queue operations-index policies rather than replacing internals. Retention needs owner review; idempotency needs its migration. `lean()` skips models/casts/hidden fields, so return only reviewed projections through Resources. Reduced queue indexing has explicit visibility tradeoffs.
