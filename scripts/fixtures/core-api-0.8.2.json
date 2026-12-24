@@ -1,0 +1,2447 @@
+{
+  "commit": "30788a325d7b18e20829e710e8c4e8f52d2aa604",
+  "version": "0.8.2",
+  "entries": {
+    "./package.json": {
+      "conditions": {
+        "default": "./package.json"
+      }
+    },
+    ".": {
+      "conditions": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "values": [
+        "AddApiKeyRotationState",
+        "AddFailedQueueReplay",
+        "AddLogIdempotency",
+        "AddQueueJobLeases",
+        "AddSchedulerSettingsPolicy",
+        "AddServiceAccountFieldsToApiKeysTable",
+        "AddWebhookInboxProcessing",
+        "ApiKeyAccessDeniedError",
+        "ApiKeyRateLimitError",
+        "ApiKeys",
+        "Application",
+        "Audit",
+        "AuthManager",
+        "AuthenticateMiddleware",
+        "BackgroundOperation",
+        "BackgroundOperationManager",
+        "BackgroundOperationSweep",
+        "BelongsTo",
+        "BelongsToMany",
+        "Broadcast",
+        "Cache",
+        "CapabilityAuthorizationError",
+        "CapabilityAuthorizer",
+        "ColumnBuilder",
+        "Connection",
+        "Container",
+        "Controller",
+        "CorsMiddleware",
+        "CreateApiKeysTable",
+        "CreateAuditLogsTable",
+        "CreateBackgroundOperationsTable",
+        "CreateDeploymentLocksTable",
+        "CreateEmailTemplatesTable",
+        "CreateEmailVerificationsTable",
+        "CreateFeatureFlagOverridesTable",
+        "CreateFeatureFlagsTable",
+        "CreateModelHasPermissionsTable",
+        "CreateModelHasRolesTable",
+        "CreateNotificationsTable",
+        "CreateOtpCodesTable",
+        "CreatePasswordResetsTable",
+        "CreatePermissionsTable",
+        "CreateQueueEventsTable",
+        "CreateRefreshTokensTable",
+        "CreateRoleCapabilityProfilesTable",
+        "CreateRoleHasPermissionsTable",
+        "CreateRolesTable",
+        "CreateScheduledTaskRunsTable",
+        "CreateScheduledTaskSettingsTable",
+        "CreateSchedulerLocksTable",
+        "CreateSchedulerRequestsTable",
+        "CreateSchedulerRuntimeTable",
+        "CreateSearchOutboxTable",
+        "CreateSessionsTable",
+        "CreateSvelarFailedJobsTable",
+        "CreateSvelarJobsTable",
+        "CreateSvelarLogsTable",
+        "CreateSvelarUploadsTable",
+        "CreateTeamInvitationsTable",
+        "CreateTeamMembersTable",
+        "CreateTeamModelHasPermissionsTable",
+        "CreateTeamModelHasRolesTable",
+        "CreateTeamRoleCapabilityProfilesTable",
+        "CreateTeamRoleHasPermissionsTable",
+        "CreateTeamsTable",
+        "CreateWebhookDeliveriesTable",
+        "CreateWebhookInboxEntriesTable",
+        "CreateWebhooksTable",
+        "CsrfMiddleware",
+        "Dashboard",
+        "DatabaseSessionStore",
+        "DeploymentController",
+        "DeploymentRuntime",
+        "EmailTemplate",
+        "EmailTemplates",
+        "ErrorHandler",
+        "Event",
+        "EventDispatcher",
+        "Excel",
+        "Features",
+        "FileSessionStore",
+        "ForbiddenError",
+        "FormAuthorizationError",
+        "FormRequest",
+        "FormValidationError",
+        "GeneratePdfJob",
+        "HasMany",
+        "HasOne",
+        "HasRoles",
+        "Hash",
+        "Http",
+        "HttpCircuitOpenError",
+        "HttpClient",
+        "HttpError",
+        "HttpRequestError",
+        "Job",
+        "JobMonitor",
+        "Log",
+        "LogViewer",
+        "LoggingMiddleware",
+        "Mailable",
+        "Mailer",
+        "MemoryBroadcastBackplane",
+        "MemorySessionStore",
+        "Middleware",
+        "MiddlewareStack",
+        "Migration",
+        "MigrationLock",
+        "MigrationLockBusyError",
+        "MigrationLockFoundationError",
+        "Migrator",
+        "Model",
+        "ModelNotFoundError",
+        "NotFoundError",
+        "Notification",
+        "Notifier",
+        "OperationsController",
+        "OriginMiddleware",
+        "PDF",
+        "PermissionManifest",
+        "PermissionProfiles",
+        "Permissions",
+        "Plugin",
+        "PluginInstaller",
+        "PluginManager",
+        "PluginPublisher",
+        "PluginRegistry",
+        "ProcessBackgroundOperationJob",
+        "QueryBuilder",
+        "Queue",
+        "RateLimitMiddleware",
+        "RedisBroadcastBackplane",
+        "RedisSessionStore",
+        "RequireAuthMiddleware",
+        "RequirePermissionMiddleware",
+        "RequireRoleMiddleware",
+        "ScheduleMonitor",
+        "ScheduledTask",
+        "Scheduler",
+        "SchedulerLock",
+        "Schema",
+        "ScopeWebhookInboxIdempotency",
+        "Search",
+        "Searchable",
+        "Seeder",
+        "ServiceProvider",
+        "Session",
+        "SessionMiddleware",
+        "SheetBuilder",
+        "SignatureMiddleware",
+        "Spreadsheet",
+        "Storage",
+        "TableBuilder",
+        "Teams",
+        "ThrottleMiddleware",
+        "UnauthorizedError",
+        "Uploads",
+        "ValidationError",
+        "Webhooks",
+        "abort",
+        "abortIf",
+        "abortUnless",
+        "apiFetch",
+        "auditCapabilityBindings",
+        "auditable",
+        "buildUrl",
+        "castDates",
+        "config",
+        "configureDashboard",
+        "container",
+        "createFormAction",
+        "createI18nHandle",
+        "createReroute",
+        "createSvelarApp",
+        "createSvelarHooks",
+        "cronMatches",
+        "dateCaster",
+        "discoverPlugins",
+        "env",
+        "format",
+        "formatBetween",
+        "formatDate",
+        "formatRelative",
+        "formatShortRelative",
+        "getCsrfToken",
+        "isModelClass",
+        "isToday",
+        "isTomorrow",
+        "isValid",
+        "isYesterday",
+        "loadForm",
+        "normalizeDatabaseDriver",
+        "parseCron",
+        "parseISO",
+        "parseLocalDate",
+        "redactHttpHeaders",
+        "redactHttpPayload",
+        "registerToast",
+        "resource",
+        "rules",
+        "schema",
+        "sequence",
+        "signJwt",
+        "svelarCoreMigrations",
+        "task",
+        "timeAgo",
+        "toDate",
+        "toLocal",
+        "validate",
+        "validateForm",
+        "verifyJwt",
+        "z"
+      ],
+      "types": [
+        "AddApiKeyRotationState",
+        "AddFailedQueueReplay",
+        "AddLogIdempotency",
+        "AddQueueJobLeases",
+        "AddSchedulerSettingsPolicy",
+        "AddServiceAccountFieldsToApiKeysTable",
+        "AddWebhookInboxProcessing",
+        "ApiError",
+        "ApiFetchOptions",
+        "ApiKeyAccessDeniedError",
+        "ApiKeyActorType",
+        "ApiKeyConfig",
+        "ApiKeyRateLimit",
+        "ApiKeyRateLimitError",
+        "ApiKeyRecord",
+        "ApiKeyValidationContext",
+        "ApiResponse",
+        "Application",
+        "AttributeCast",
+        "AuditConfig",
+        "AuditDriver",
+        "AuditEntry",
+        "AuditFilter",
+        "AuthAuditConfig",
+        "AuthAuditEvent",
+        "AuthConfig",
+        "AuthManager",
+        "AuthUser",
+        "AuthenticateMiddleware",
+        "BackgroundOperationManager",
+        "BackgroundOperationSweep",
+        "BelongsTo",
+        "BelongsToMany",
+        "BroadcastBackplane",
+        "BroadcastBackplaneConfig",
+        "BroadcastBackplaneMessage",
+        "BroadcastConfig",
+        "BroadcastEvent",
+        "CacheConfig",
+        "CacheDriver",
+        "CacheStoreConfig",
+        "CapabilityAuthorizationError",
+        "CapabilityAuthorizationInput",
+        "CapabilityAuthorizer",
+        "CapabilityBinding",
+        "CapabilityName",
+        "CapabilityPrincipal",
+        "CapabilityResolver",
+        "CapabilityScope",
+        "ChannelAuthCallback",
+        "ChannelType",
+        "ColumnBuilder",
+        "ColumnChangeOptions",
+        "ColumnDef",
+        "ConnectionsConfig",
+        "Container",
+        "Controller",
+        "CorsMiddleware",
+        "CorsOptions",
+        "CreateApiKeysTable",
+        "CreateAuditLogsTable",
+        "CreateBackgroundOperationsTable",
+        "CreateDeploymentLocksTable",
+        "CreateEmailTemplatesTable",
+        "CreateEmailVerificationsTable",
+        "CreateFeatureFlagOverridesTable",
+        "CreateFeatureFlagsTable",
+        "CreateKeyOptions",
+        "CreateModelHasPermissionsTable",
+        "CreateModelHasRolesTable",
+        "CreateNotificationsTable",
+        "CreateOtpCodesTable",
+        "CreatePasswordResetsTable",
+        "CreatePermissionsTable",
+        "CreateQueueEventsTable",
+        "CreateRefreshTokensTable",
+        "CreateRoleCapabilityProfilesTable",
+        "CreateRoleHasPermissionsTable",
+        "CreateRolesTable",
+        "CreateScheduledTaskRunsTable",
+        "CreateScheduledTaskSettingsTable",
+        "CreateSchedulerLocksTable",
+        "CreateSchedulerRequestsTable",
+        "CreateSchedulerRuntimeTable",
+        "CreateSearchOutboxTable",
+        "CreateServiceAccountOptions",
+        "CreateSessionsTable",
+        "CreateSvelarFailedJobsTable",
+        "CreateSvelarJobsTable",
+        "CreateSvelarLogsTable",
+        "CreateSvelarUploadsTable",
+        "CreateTeamInvitationsTable",
+        "CreateTeamMembersTable",
+        "CreateTeamModelHasPermissionsTable",
+        "CreateTeamModelHasRolesTable",
+        "CreateTeamRoleCapabilityProfilesTable",
+        "CreateTeamRoleHasPermissionsTable",
+        "CreateTeamsTable",
+        "CreateWebhookDeliveriesTable",
+        "CreateWebhookInboxEntriesTable",
+        "CreateWebhooksTable",
+        "CsrfMiddleware",
+        "CsrfOptions",
+        "DashboardConfig",
+        "DatabaseConfig",
+        "DatabaseDriver",
+        "DatabaseDriverAlias",
+        "DatabaseSessionStore",
+        "DateInput",
+        "DeploymentController",
+        "DeploymentRuntimeConfig",
+        "DiskConfig",
+        "DispatchOptions",
+        "DropIndexOptions",
+        "EmailTemplate",
+        "EmailTemplateRecord",
+        "ErrorHandler",
+        "ErrorHandlerConfig",
+        "EventClass",
+        "EventDispatchOptions",
+        "EventDispatcher",
+        "EventJson",
+        "EventListener",
+        "ExportOptions",
+        "FeatureFlag",
+        "FeatureFlagDefinition",
+        "FeatureFlagOverride",
+        "FeatureFlagsConfig",
+        "FileInfo",
+        "FileSessionStore",
+        "FileUpload",
+        "ForbiddenError",
+        "FormActionOptions",
+        "FormAuthorizationError",
+        "FormRequest",
+        "FormValidationError",
+        "FormatOptions",
+        "GeneratePdfJob",
+        "GlobalScope",
+        "GlobalScopeQuery",
+        "GotenbergConfig",
+        "GuardType",
+        "HasMany",
+        "HasOne",
+        "HasRolesInstance",
+        "HashConfig",
+        "HashDriver",
+        "HttpAfterResponseHook",
+        "HttpBeforeRequestHook",
+        "HttpCircuitBreakerConfig",
+        "HttpCircuitOpenError",
+        "HttpClient",
+        "HttpClientConfig",
+        "HttpClientResponse",
+        "HttpError",
+        "HttpErrorContext",
+        "HttpErrorHook",
+        "HttpPreparedRequest",
+        "HttpRequestError",
+        "HttpResponseContext",
+        "HttpRetryBackoff",
+        "HttpRetryConfig",
+        "HttpRetryContext",
+        "HttpRetryJitter",
+        "I18nHandleConfig",
+        "ImportOptions",
+        "ImportStreamOptions",
+        "IndexColumn",
+        "IndexOptions",
+        "InstallResult",
+        "Job",
+        "JobCounts",
+        "JobFilter",
+        "JobInfo",
+        "JwtConfig",
+        "JwtPayload",
+        "Locale",
+        "LogChannelConfig",
+        "LogConfig",
+        "LogEntry",
+        "LogFilter",
+        "LogLevel",
+        "LogPage",
+        "LogStats",
+        "LogViewerConfig",
+        "LoggingMiddleware",
+        "LoggingOptions",
+        "MailMessage",
+        "Mailable",
+        "MailerConfig",
+        "MemoryBroadcastBackplane",
+        "MemorySessionStore",
+        "Middleware",
+        "MiddlewareContext",
+        "MiddlewareHandler",
+        "MiddlewareStack",
+        "Migration",
+        "MigrationLock",
+        "MigrationLockBusyError",
+        "MigrationLockFoundationError",
+        "MigrationLockOptions",
+        "Migrator",
+        "Model",
+        "ModelAttributes",
+        "ModelCast",
+        "ModelHooks",
+        "ModelNotFoundError",
+        "NamedEventEnvelope",
+        "NextFunction",
+        "NotFoundError",
+        "Notifiable",
+        "Notification",
+        "NotificationChannel",
+        "OperationDefinition",
+        "OperationExecution",
+        "OperationRecord",
+        "OperationState",
+        "OperationsController",
+        "OriginMiddleware",
+        "PdfConfig",
+        "PdfJobPayload",
+        "PdfKitConfig",
+        "PermissionManifest",
+        "PermissionManifestDefinition",
+        "PermissionProfiles",
+        "PermissionRecord",
+        "Plugin",
+        "PluginCommand",
+        "PluginConfig",
+        "PluginHook",
+        "PluginManager",
+        "PluginMeta",
+        "PluginMigration",
+        "PluginRoute",
+        "PresenceMember",
+        "ProcessBackgroundOperationJob",
+        "PublishResult",
+        "PublishableFile",
+        "QueryBuilder",
+        "QueueConfig",
+        "QueueDefinition",
+        "QueueHealth",
+        "RateLimitMiddleware",
+        "RateLimitOptions",
+        "RedisBroadcastBackplane",
+        "RedisSessionStore",
+        "RenderResult",
+        "RequestEvent",
+        "RequireAuthMiddleware",
+        "RequirePermissionMiddleware",
+        "RequireRoleMiddleware",
+        "RerouteConfig",
+        "RoleCapabilityProfile",
+        "RoleRecord",
+        "ScheduledTask",
+        "Scheduler",
+        "SchedulerHealth",
+        "SchedulerLock",
+        "Schema",
+        "SchemaDefault",
+        "SchemaExpression",
+        "ScopeValue",
+        "ScopeWebhookInboxIdempotency",
+        "SearchConfig",
+        "SearchHit",
+        "SearchOptions",
+        "SearchResults",
+        "SearchableInstance",
+        "SearchableStatic",
+        "Seeder",
+        "SendResult",
+        "ServiceProvider",
+        "Session",
+        "SessionConfig",
+        "SessionData",
+        "SessionMiddleware",
+        "SessionStore",
+        "SheetBuilder",
+        "SheetDef",
+        "SignatureMiddleware",
+        "Spreadsheet",
+        "StorageConfig",
+        "Subscriber",
+        "SvelarAppConfig",
+        "SystemHealth",
+        "TableBuilder",
+        "TaskInfo",
+        "TaskResult",
+        "TaskRunRecord",
+        "TaskSchedule",
+        "Team",
+        "TeamInvitation",
+        "TeamMember",
+        "TeamRole",
+        "TeamsConfig",
+        "TemplateConfig",
+        "ThrottleMiddleware",
+        "ThrottleOptions",
+        "UnauthorizedError",
+        "UploadOptions",
+        "UploadsConfig",
+        "ValidationError",
+        "WebhookConfig",
+        "WebhookDelivery",
+        "WebhookEndpoint",
+        "WebhookOptions",
+        "z"
+      ]
+    },
+    "./orm": {
+      "conditions": {
+        "types": "./dist/orm/index.d.ts",
+        "import": "./dist/orm/index.js"
+      },
+      "values": [
+        "BelongsTo",
+        "BelongsToMany",
+        "HasMany",
+        "HasOne",
+        "HasUlids",
+        "HasUuids",
+        "MODEL_EVENTS",
+        "Model",
+        "ModelObserver",
+        "QueryBuilder",
+        "Relation",
+        "SoftDeletes",
+        "TenantModel",
+        "generateUlid",
+        "generateUuidV7",
+        "isModelClass"
+      ],
+      "types": [
+        "AttributeCast",
+        "BelongsTo",
+        "BelongsToMany",
+        "GlobalScope",
+        "GlobalScopeQuery",
+        "HasMany",
+        "HasOne",
+        "JoinType",
+        "JsonLengthOperator",
+        "JsonValue",
+        "LeanResult",
+        "Model",
+        "ModelAttributes",
+        "ModelCast",
+        "ModelEventName",
+        "ModelHooks",
+        "ModelObserver",
+        "OrderDirection",
+        "QueryBuilder",
+        "Relation",
+        "ScopeValue",
+        "TenantModel",
+        "WhereOperator",
+        "WindowOrder",
+        "WindowSpecification"
+      ]
+    },
+    "./hooks": {
+      "conditions": {
+        "types": "./dist/hooks/index.d.ts",
+        "import": "./dist/hooks/index.js"
+      },
+      "values": [
+        "createSvelarApp",
+        "createSvelarHooks",
+        "sequence"
+      ],
+      "types": [
+        "SvelarAppConfig",
+        "SvelarHooksConfig"
+      ]
+    },
+    "./deployment": {
+      "conditions": {
+        "types": "./dist/deployment/index.d.ts",
+        "import": "./dist/deployment/index.js"
+      },
+      "values": [
+        "DeploymentController",
+        "DeploymentRuntime",
+        "MigrationLock",
+        "MigrationLockBusyError",
+        "MigrationLockFoundationError"
+      ],
+      "types": [
+        "DeploymentController",
+        "DeploymentRuntimeConfig",
+        "MigrationLock",
+        "MigrationLockBusyError",
+        "MigrationLockFoundationError",
+        "MigrationLockOptions"
+      ]
+    },
+    "./cli": {
+      "conditions": {
+        "types": "./dist/cli/index.d.ts",
+        "import": "./dist/cli/index.js"
+      },
+      "values": [
+        "BUILTIN_COMMANDS",
+        "Cli",
+        "Command",
+        "DevDownCommand",
+        "DevLogsCommand",
+        "DevRestartCommand",
+        "DevUpCommand",
+        "InfraSetupCommand",
+        "KeyGenerateCommand",
+        "LintArchitectureCommand",
+        "LockedMigrateCommand",
+        "LogPruneCommand",
+        "MakeActionCommand",
+        "MakeBroadcastingCommand",
+        "MakeChannelCommand",
+        "MakeCiCommand",
+        "MakeCommandCommand",
+        "MakeConfigCommand",
+        "MakeControllerCommand",
+        "MakeDashboardCommand",
+        "MakeDeployCommand",
+        "MakeDockerCommand",
+        "MakeDtoCommand",
+        "MakeEntityCommand",
+        "MakeEventCommand",
+        "MakeFactoryCommand",
+        "MakeInfraCommand",
+        "MakeJobCommand",
+        "MakeListenerCommand",
+        "MakeMiddlewareCommand",
+        "MakeMigrationCommand",
+        "MakeModelCommand",
+        "MakeObserverCommand",
+        "MakePluginCommand",
+        "MakeProviderCommand",
+        "MakeRepositoryCommand",
+        "MakeRequestCommand",
+        "MakeResourceCommand",
+        "MakeRouteCommand",
+        "MakeSchemaCommand",
+        "MakeSeederCommand",
+        "MakeServiceCommand",
+        "MakeTaskCommand",
+        "MakeTestCommand",
+        "MakeUiCommand",
+        "MigrateCommand",
+        "NewCommand",
+        "PluginInstallCommand",
+        "PluginListCommand",
+        "PluginPublishCommand",
+        "ProdDeployCommand",
+        "ProdDownCommand",
+        "ProdLogsCommand",
+        "ProdRestartCommand",
+        "ProdUpCommand",
+        "QueueFailedCommand",
+        "QueueFlushCommand",
+        "QueueRetryCommand",
+        "QueueWorkCommand",
+        "RoutesListCommand",
+        "SVELTEKIT3_GUIDE_PATH",
+        "ScheduleListCommand",
+        "ScheduleRunCommand",
+        "ScheduleWorkCommand",
+        "SearchSetupCommand",
+        "SeedCommand",
+        "TinkerCommand",
+        "UpdateCommand",
+        "applySvelteKit3Migration",
+        "builtinCommandNames",
+        "planSvelteKit3Migration"
+      ],
+      "types": [
+        "BuiltinCommandConstructor",
+        "Cli",
+        "Command",
+        "CommandFlag",
+        "DevDownCommand",
+        "DevLogsCommand",
+        "DevRestartCommand",
+        "DevUpCommand",
+        "InfraSetupCommand",
+        "KeyGenerateCommand",
+        "LintArchitectureCommand",
+        "LockedMigrateCommand",
+        "LogPruneCommand",
+        "MakeActionCommand",
+        "MakeBroadcastingCommand",
+        "MakeChannelCommand",
+        "MakeCiCommand",
+        "MakeCommandCommand",
+        "MakeConfigCommand",
+        "MakeControllerCommand",
+        "MakeDashboardCommand",
+        "MakeDeployCommand",
+        "MakeDockerCommand",
+        "MakeDtoCommand",
+        "MakeEntityCommand",
+        "MakeEventCommand",
+        "MakeFactoryCommand",
+        "MakeInfraCommand",
+        "MakeJobCommand",
+        "MakeListenerCommand",
+        "MakeMiddlewareCommand",
+        "MakeMigrationCommand",
+        "MakeModelCommand",
+        "MakeObserverCommand",
+        "MakePluginCommand",
+        "MakeProviderCommand",
+        "MakeRepositoryCommand",
+        "MakeRequestCommand",
+        "MakeResourceCommand",
+        "MakeRouteCommand",
+        "MakeSchemaCommand",
+        "MakeSeederCommand",
+        "MakeServiceCommand",
+        "MakeTaskCommand",
+        "MakeTestCommand",
+        "MakeUiCommand",
+        "MigrateCommand",
+        "NewCommand",
+        "PluginInstallCommand",
+        "PluginListCommand",
+        "PluginPublishCommand",
+        "ProdDeployCommand",
+        "ProdDownCommand",
+        "ProdLogsCommand",
+        "ProdRestartCommand",
+        "ProdUpCommand",
+        "QueueFailedCommand",
+        "QueueFlushCommand",
+        "QueueRetryCommand",
+        "QueueWorkCommand",
+        "RoutesListCommand",
+        "ScheduleListCommand",
+        "ScheduleRunCommand",
+        "ScheduleWorkCommand",
+        "SearchSetupCommand",
+        "SeedCommand",
+        "SvelteKit3MigrationEdit",
+        "SvelteKit3MigrationPlan",
+        "TinkerCommand",
+        "UpdateCommand"
+      ]
+    },
+    "./container": {
+      "conditions": {
+        "types": "./dist/container/index.d.ts",
+        "import": "./dist/container/index.js"
+      },
+      "values": [
+        "Application",
+        "Container",
+        "ServiceProvider",
+        "container"
+      ],
+      "types": [
+        "Application",
+        "AsyncFactory",
+        "Container",
+        "Factory",
+        "ServiceProvider"
+      ]
+    },
+    "./middleware": {
+      "conditions": {
+        "types": "./dist/middleware/index.d.ts",
+        "import": "./dist/middleware/index.js"
+      },
+      "values": [
+        "CorsMiddleware",
+        "CsrfMiddleware",
+        "LoggingMiddleware",
+        "Middleware",
+        "MiddlewareStack",
+        "OriginMiddleware",
+        "RateLimitMiddleware",
+        "SignatureMiddleware",
+        "ThrottleMiddleware",
+        "resolveClientIp"
+      ],
+      "types": [
+        "CorsMiddleware",
+        "CorsOptions",
+        "CsrfMiddleware",
+        "CsrfOptions",
+        "LoggingMiddleware",
+        "LoggingOptions",
+        "Middleware",
+        "MiddlewareContext",
+        "MiddlewareHandler",
+        "MiddlewareStack",
+        "NextFunction",
+        "OriginMiddleware",
+        "RateLimitMiddleware",
+        "RateLimitOptions",
+        "SignatureMiddleware",
+        "ThrottleMiddleware",
+        "ThrottleOptions",
+        "TrustedProxy"
+      ]
+    },
+    "./routing": {
+      "conditions": {
+        "types": "./dist/routing/index.d.ts",
+        "import": "./dist/routing/index.js"
+      },
+      "values": [
+        "Controller",
+        "DownloadResponse",
+        "ForbiddenError",
+        "FormAuthorizationError",
+        "FormRequest",
+        "FormValidationError",
+        "JsonResponse",
+        "NotFoundError",
+        "RedirectResponse",
+        "Resource",
+        "ResourceCollectionResponse",
+        "ResourceResponse",
+        "StreamedResponse",
+        "UnauthorizedError",
+        "ValidationError",
+        "getJsonResponseBody",
+        "resource"
+      ],
+      "types": [
+        "Controller",
+        "DownloadResponse",
+        "ForbiddenError",
+        "FormAuthorizationError",
+        "FormRequest",
+        "FormValidationError",
+        "InferResource",
+        "JsonResponse",
+        "NotFoundError",
+        "RedirectResponse",
+        "RequestEvent",
+        "Resource",
+        "ResourceCollection",
+        "ResourceCollectionResponse",
+        "ResourceData",
+        "ResourceResponse",
+        "StreamedResponse",
+        "UnauthorizedError",
+        "ValidationError"
+      ]
+    },
+    "./database": {
+      "conditions": {
+        "types": "./dist/database/index.d.ts",
+        "import": "./dist/database/index.js"
+      },
+      "values": [
+        "AddApiKeyRotationState",
+        "AddFailedQueueReplay",
+        "AddLogIdempotency",
+        "AddQueueJobLeases",
+        "AddSchedulerSettingsPolicy",
+        "AddServiceAccountFieldsToApiKeysTable",
+        "AddWebhookInboxProcessing",
+        "AfterCommitError",
+        "ColumnBuilder",
+        "Connection",
+        "CreateApiKeysTable",
+        "CreateAuditLogsTable",
+        "CreateBackgroundOperationsTable",
+        "CreateDeploymentLocksTable",
+        "CreateEmailTemplatesTable",
+        "CreateEmailVerificationsTable",
+        "CreateFeatureFlagOverridesTable",
+        "CreateFeatureFlagsTable",
+        "CreateModelHasPermissionsTable",
+        "CreateModelHasRolesTable",
+        "CreateNotificationsTable",
+        "CreateOtpCodesTable",
+        "CreatePasswordResetsTable",
+        "CreatePermissionsTable",
+        "CreateQueueEventsTable",
+        "CreateRefreshTokensTable",
+        "CreateRoleCapabilityProfilesTable",
+        "CreateRoleHasPermissionsTable",
+        "CreateRolesTable",
+        "CreateScheduledTaskRunsTable",
+        "CreateScheduledTaskSettingsTable",
+        "CreateSchedulerLocksTable",
+        "CreateSchedulerRequestsTable",
+        "CreateSchedulerRuntimeTable",
+        "CreateSearchOutboxTable",
+        "CreateSessionsTable",
+        "CreateSvelarFailedJobsTable",
+        "CreateSvelarJobsTable",
+        "CreateSvelarLogsTable",
+        "CreateSvelarUploadsTable",
+        "CreateTeamInvitationsTable",
+        "CreateTeamMembersTable",
+        "CreateTeamModelHasPermissionsTable",
+        "CreateTeamModelHasRolesTable",
+        "CreateTeamRoleCapabilityProfilesTable",
+        "CreateTeamRoleHasPermissionsTable",
+        "CreateTeamsTable",
+        "CreateWebhookDeliveriesTable",
+        "CreateWebhookInboxEntriesTable",
+        "CreateWebhooksTable",
+        "ForeignKeyBuilder",
+        "Migration",
+        "Migrator",
+        "Schema",
+        "ScopeWebhookInboxIdempotency",
+        "Seeder",
+        "TableBuilder",
+        "normalizeDatabaseDriver",
+        "schema",
+        "svelarCoreMigrations"
+      ],
+      "types": [
+        "AddApiKeyRotationState",
+        "AddFailedQueueReplay",
+        "AddLogIdempotency",
+        "AddQueueJobLeases",
+        "AddSchedulerSettingsPolicy",
+        "AddServiceAccountFieldsToApiKeysTable",
+        "AddWebhookInboxProcessing",
+        "AfterCommitError",
+        "ColumnBuilder",
+        "ColumnChangeOptions",
+        "ColumnDefinition",
+        "ConnectionsConfig",
+        "CreateApiKeysTable",
+        "CreateAuditLogsTable",
+        "CreateBackgroundOperationsTable",
+        "CreateDeploymentLocksTable",
+        "CreateEmailTemplatesTable",
+        "CreateEmailVerificationsTable",
+        "CreateFeatureFlagOverridesTable",
+        "CreateFeatureFlagsTable",
+        "CreateModelHasPermissionsTable",
+        "CreateModelHasRolesTable",
+        "CreateNotificationsTable",
+        "CreateOtpCodesTable",
+        "CreatePasswordResetsTable",
+        "CreatePermissionsTable",
+        "CreateQueueEventsTable",
+        "CreateRefreshTokensTable",
+        "CreateRoleCapabilityProfilesTable",
+        "CreateRoleHasPermissionsTable",
+        "CreateRolesTable",
+        "CreateScheduledTaskRunsTable",
+        "CreateScheduledTaskSettingsTable",
+        "CreateSchedulerLocksTable",
+        "CreateSchedulerRequestsTable",
+        "CreateSchedulerRuntimeTable",
+        "CreateSearchOutboxTable",
+        "CreateSessionsTable",
+        "CreateSvelarFailedJobsTable",
+        "CreateSvelarJobsTable",
+        "CreateSvelarLogsTable",
+        "CreateSvelarUploadsTable",
+        "CreateTeamInvitationsTable",
+        "CreateTeamMembersTable",
+        "CreateTeamModelHasPermissionsTable",
+        "CreateTeamModelHasRolesTable",
+        "CreateTeamRoleCapabilityProfilesTable",
+        "CreateTeamRoleHasPermissionsTable",
+        "CreateTeamsTable",
+        "CreateWebhookDeliveriesTable",
+        "CreateWebhookInboxEntriesTable",
+        "CreateWebhooksTable",
+        "DatabaseConfig",
+        "DatabaseDriver",
+        "DatabaseDriverAlias",
+        "DrizzleInstance",
+        "DropIndexOptions",
+        "ForeignKeyBuilder",
+        "IndexColumn",
+        "IndexOptions",
+        "Migration",
+        "MigrationFile",
+        "Migrator",
+        "Schema",
+        "SchemaDefault",
+        "SchemaExpression",
+        "ScopeWebhookInboxIdempotency",
+        "Seeder",
+        "TableBuilder"
+      ]
+    },
+    "./validation": {
+      "conditions": {
+        "types": "./dist/validation/index.d.ts",
+        "import": "./dist/validation/index.js"
+      },
+      "values": [
+        "rules",
+        "validate",
+        "z"
+      ],
+      "types": [
+        "z"
+      ]
+    },
+    "./validation/valibot": {
+      "conditions": {
+        "types": "./dist/validation/valibot.d.ts",
+        "import": "./dist/validation/valibot.js"
+      },
+      "values": [
+        "rules",
+        "v",
+        "validate"
+      ],
+      "types": [
+        "v"
+      ]
+    },
+    "./auth": {
+      "conditions": {
+        "types": "./dist/auth/index.d.ts",
+        "import": "./dist/auth/index.js"
+      },
+      "values": [
+        "AuthEligibilityError",
+        "AuthManager",
+        "AuthenticateMiddleware",
+        "AuthorizationError",
+        "Gate",
+        "GateManager",
+        "GateMiddleware",
+        "GateResponse",
+        "Policy",
+        "RedirectIfNotAuthenticated",
+        "RequireAuthMiddleware",
+        "SessionActivityController",
+        "UserGate",
+        "authFailurePresentation",
+        "evaluateAuthEligibility",
+        "guardAuth",
+        "resolveAuthPresentation",
+        "signJwt",
+        "verifyJwt"
+      ],
+      "types": [
+        "AfterCallback",
+        "AuthAuditConfig",
+        "AuthAuditEvent",
+        "AuthAuthenticationMethod",
+        "AuthBrand",
+        "AuthConfig",
+        "AuthEligibilityConfig",
+        "AuthEligibilityError",
+        "AuthEligibilityReason",
+        "AuthEligibilityResult",
+        "AuthFailurePresentation",
+        "AuthFailureReason",
+        "AuthFederationProvider",
+        "AuthLoginSession",
+        "AuthManager",
+        "AuthPresentation",
+        "AuthPresentationConfig",
+        "AuthUser",
+        "AuthenticateMiddleware",
+        "AuthenticatedVia",
+        "AuthorizationError",
+        "BeforeCallback",
+        "EmailVerificationConfig",
+        "FederationLoginOptions",
+        "GateCallback",
+        "GateManager",
+        "GateMiddleware",
+        "GateResponse",
+        "GuardType",
+        "JwtConfig",
+        "JwtPayload",
+        "JwtTokenPair",
+        "OtpConfig",
+        "PasswordResetConfig",
+        "Policy",
+        "RedirectIfNotAuthenticated",
+        "RequireAuthMiddleware",
+        "SessionActivityController",
+        "SessionLoginOptions",
+        "TokenConfig",
+        "UserGate"
+      ]
+    },
+    "./hashing": {
+      "conditions": {
+        "types": "./dist/hashing/index.d.ts",
+        "import": "./dist/hashing/index.js"
+      },
+      "values": [
+        "Hash"
+      ],
+      "types": [
+        "HashConfig",
+        "HashDriver"
+      ]
+    },
+    "./session": {
+      "conditions": {
+        "types": "./dist/session/index.d.ts",
+        "import": "./dist/session/index.js"
+      },
+      "values": [
+        "DatabaseSessionStore",
+        "FileSessionStore",
+        "MemorySessionStore",
+        "RedisSessionStore",
+        "Session",
+        "SessionExpiredError",
+        "SessionMiddleware",
+        "isSession",
+        "isSessionActivityRequest",
+        "isSessionExpiredError"
+      ],
+      "types": [
+        "DatabaseSessionStore",
+        "FileSessionStore",
+        "MemorySessionStore",
+        "RedisSessionStore",
+        "Session",
+        "SessionActivityPolicy",
+        "SessionActivityStatus",
+        "SessionConfig",
+        "SessionData",
+        "SessionExpiredError",
+        "SessionMiddleware",
+        "SessionStore"
+      ]
+    },
+    "./errors": {
+      "conditions": {
+        "types": "./dist/errors/index.d.ts",
+        "import": "./dist/errors/index.js"
+      },
+      "values": [
+        "ConflictError",
+        "ErrorHandler",
+        "ForbiddenError",
+        "HttpError",
+        "ModelNotFoundError",
+        "NotFoundError",
+        "ServiceUnavailableError",
+        "TooManyRequestsError",
+        "UnauthorizedError",
+        "ValidationError",
+        "abort",
+        "abortIf",
+        "abortUnless"
+      ],
+      "types": [
+        "ConflictError",
+        "ErrorHandler",
+        "ErrorHandlerConfig",
+        "ForbiddenError",
+        "HttpError",
+        "ModelNotFoundError",
+        "NotFoundError",
+        "ServiceUnavailableError",
+        "TooManyRequestsError",
+        "UnauthorizedError",
+        "ValidationError"
+      ]
+    },
+    "./pagination": {
+      "conditions": {
+        "types": "./dist/pagination/index.d.ts",
+        "import": "./dist/pagination/index.js"
+      },
+      "values": [],
+      "types": [
+        "PaginationResult"
+      ]
+    },
+    "./pagination/Pagination.svelte": {
+      "conditions": {
+        "svelte": "./src/pagination/Pagination.svelte"
+      }
+    },
+    "./pagination/*": {
+      "conditions": {
+        "svelte": "./src/pagination/*"
+      }
+    },
+    "./pagination/index.ts": {
+      "values": [],
+      "types": [
+        "PaginationResult"
+      ]
+    },
+    "./events": {
+      "conditions": {
+        "types": "./dist/events/index.d.ts",
+        "import": "./dist/events/index.js"
+      },
+      "values": [
+        "Event",
+        "EventDispatcher",
+        "EventServiceProvider",
+        "Listener"
+      ],
+      "types": [
+        "EventClass",
+        "EventDispatchOptions",
+        "EventDispatcher",
+        "EventJson",
+        "EventListener",
+        "EventServiceProvider",
+        "ListenMap",
+        "Listener",
+        "ListenerClass",
+        "NamedEventEnvelope",
+        "ObserverMap",
+        "Subscriber",
+        "WildcardListener"
+      ]
+    },
+    "./logging": {
+      "conditions": {
+        "types": "./dist/logging/index.d.ts",
+        "import": "./dist/logging/index.js"
+      },
+      "values": [
+        "Log",
+        "LogViewer",
+        "LogViewerService"
+      ],
+      "types": [
+        "Channel",
+        "LogChannelConfig",
+        "LogConfig",
+        "LogDriver",
+        "LogEntry",
+        "LogEntryInput",
+        "LogFilter",
+        "LogLevel",
+        "LogPage",
+        "LogProcessor",
+        "LogPruneOptions",
+        "LogStats",
+        "LogViewerConfig",
+        "LogViewerService",
+        "LogWriteOptions"
+      ]
+    },
+    "./storage": {
+      "conditions": {
+        "types": "./dist/storage/index.d.ts",
+        "import": "./dist/storage/index.js"
+      },
+      "values": [
+        "S3Disk",
+        "Storage"
+      ],
+      "types": [
+        "Disk",
+        "DiskConfig",
+        "FileInfo",
+        "S3Disk",
+        "StorageConfig",
+        "StorageDriver",
+        "StorageManager"
+      ]
+    },
+    "./cache": {
+      "conditions": {
+        "types": "./dist/cache/index.d.ts",
+        "import": "./dist/cache/index.js"
+      },
+      "values": [
+        "Cache",
+        "CacheAtomicUnavailableError"
+      ],
+      "types": [
+        "CacheAtomicUnavailableError",
+        "CacheCapacityRequest",
+        "CacheCapacityResult",
+        "CacheConfig",
+        "CacheDriver",
+        "CacheIncrementResult",
+        "CacheStore",
+        "CacheStoreConfig"
+      ]
+    },
+    "./queue": {
+      "conditions": {
+        "types": "./dist/queue/index.d.ts",
+        "import": "./dist/queue/index.js"
+      },
+      "values": [
+        "Job",
+        "Queue",
+        "QueueCapabilityError",
+        "QueueRetryAllError",
+        "boundedLimit",
+        "pageOptions"
+      ],
+      "types": [
+        "BulkDispatchItem",
+        "DispatchOptions",
+        "FailedJobRecord",
+        "Job",
+        "JobConstructor",
+        "JobDefinition",
+        "QueueAdapterCounts",
+        "QueueAdapterRuntime",
+        "QueueBatchResult",
+        "QueueCapabilityError",
+        "QueueConfig",
+        "QueueConnectionCatalogEntry",
+        "QueueConnectionCatalogPage",
+        "QueueConnectionConfig",
+        "QueueDeadLetterRecord",
+        "QueueDeduplication",
+        "QueueDefinition",
+        "QueueDiscoveryOptions",
+        "QueueDiscoveryPage",
+        "QueueDriver",
+        "QueueJobFilter",
+        "QueueJobPage",
+        "QueueJobReference",
+        "QueueJobSnapshot",
+        "QueueJobStatus",
+        "QueueLockObservation",
+        "QueueMetadataFilter",
+        "QueueMonitoringAdapter",
+        "QueueMutationResult",
+        "QueueOperationsIndexMode",
+        "QueueOperationsIndexPolicy",
+        "QueueProgressUpdate",
+        "QueueProgressValue",
+        "QueueRetryAllError",
+        "QueueRetryFailure",
+        "QueueSharedMetrics",
+        "QueueTimelineEvent",
+        "RegisteredJobDefinition",
+        "ResolvedWorkOptions",
+        "WorkOptions",
+        "WorkerHeartbeatConfig",
+        "WorkerOptions",
+        "WorkerProfile"
+      ]
+    },
+    "./mail": {
+      "conditions": {
+        "types": "./dist/mail/index.d.ts",
+        "import": "./dist/mail/index.js"
+      },
+      "values": [
+        "Mailable",
+        "Mailer"
+      ],
+      "types": [
+        "MailDriver",
+        "MailDriverConfig",
+        "MailMessage",
+        "MailTestingTransport",
+        "MailTransport",
+        "Mailable",
+        "MailerConfig",
+        "SendResult"
+      ]
+    },
+    "./notifications": {
+      "conditions": {
+        "types": "./dist/notifications/index.d.ts",
+        "import": "./dist/notifications/index.js"
+      },
+      "values": [
+        "Notification",
+        "Notifier"
+      ],
+      "types": [
+        "Notifiable",
+        "Notification",
+        "NotificationChannel",
+        "NotificationChannelConfig",
+        "NotificationChannelDriver",
+        "NotificationDatabaseData",
+        "NotificationEmailData",
+        "NotifierConfig"
+      ]
+    },
+    "./operations": {
+      "conditions": {
+        "types": "./dist/operations/index.d.ts",
+        "import": "./dist/operations/index.js"
+      },
+      "values": [
+        "BackgroundOperation",
+        "BackgroundOperationManager",
+        "BackgroundOperationSweep",
+        "OperationsController",
+        "ProcessBackgroundOperationJob"
+      ],
+      "types": [
+        "BackgroundOperationManager",
+        "BackgroundOperationSweep",
+        "OperationDefinition",
+        "OperationExecution",
+        "OperationRecord",
+        "OperationState",
+        "OperationsController",
+        "ProcessBackgroundOperationJob"
+      ]
+    },
+    "./broadcasting": {
+      "conditions": {
+        "types": "./dist/broadcasting/index.d.ts",
+        "import": "./dist/broadcasting/index.js"
+      },
+      "values": [
+        "Broadcast",
+        "BroadcastingController",
+        "InternalBroadcastDto",
+        "InternalBroadcastRequest",
+        "MemoryBroadcastBackplane",
+        "PublishInternalBroadcastAction",
+        "RedisBroadcastBackplane",
+        "channelType",
+        "internalBroadcastSchema"
+      ],
+      "types": [
+        "BroadcastBackplane",
+        "BroadcastBackplaneConfig",
+        "BroadcastBackplaneMessage",
+        "BroadcastConfig",
+        "BroadcastDriverConfig",
+        "BroadcastEvent",
+        "BroadcastReplay",
+        "BroadcastingController",
+        "ChannelAuthCallback",
+        "ChannelType",
+        "InternalBroadcastDto",
+        "InternalBroadcastRequest",
+        "MemoryBroadcastBackplane",
+        "PresenceMember",
+        "PublishInternalBroadcastAction",
+        "RedisBroadcastBackplane",
+        "SseStreamOptions"
+      ]
+    },
+    "./broadcasting/client": {
+      "conditions": {
+        "types": "./dist/broadcasting/client.d.ts",
+        "import": "./dist/broadcasting/client.js"
+      },
+      "values": [
+        "getPusher",
+        "leaveChannel",
+        "pusherAuthorizationHeaders",
+        "useChannel",
+        "usePresenceChannel",
+        "usePusher",
+        "useSSE"
+      ],
+      "types": [
+        "ChannelInstance",
+        "PresenceChannelInstance",
+        "PusherOptions",
+        "SSEChannelInstance"
+      ]
+    },
+    "./config": {
+      "conditions": {
+        "types": "./dist/config/index.d.ts",
+        "import": "./dist/config/index.js"
+      },
+      "values": [
+        "config",
+        "env"
+      ],
+      "types": []
+    },
+    "./services": {
+      "conditions": {
+        "types": "./dist/services/index.d.ts",
+        "import": "./dist/services/index.js"
+      },
+      "values": [
+        "CrudService",
+        "Repository",
+        "Service"
+      ],
+      "types": [
+        "CrudService",
+        "Repository",
+        "Service",
+        "ServiceResult"
+      ]
+    },
+    "./actions": {
+      "conditions": {
+        "types": "./dist/actions/index.d.ts",
+        "import": "./dist/actions/index.js"
+      },
+      "values": [
+        "Action",
+        "ChainableAction",
+        "inlineAction"
+      ],
+      "types": [
+        "Action",
+        "ActionMiddleware",
+        "ActionResult",
+        "ChainableAction"
+      ]
+    },
+    "./repositories": {
+      "conditions": {
+        "types": "./dist/repositories/index.d.ts",
+        "import": "./dist/repositories/index.js"
+      },
+      "values": [
+        "Repository"
+      ],
+      "types": [
+        "FilterCriteria",
+        "PaginatedResult",
+        "PaginationMeta",
+        "Repository",
+        "SortOption"
+      ]
+    },
+    "./plugins": {
+      "conditions": {
+        "types": "./dist/plugins/index.d.ts",
+        "import": "./dist/plugins/index.js"
+      },
+      "values": [
+        "Plugin",
+        "PluginManager",
+        "discoverPlugins"
+      ],
+      "types": [
+        "Plugin",
+        "PluginCommand",
+        "PluginConfig",
+        "PluginHook",
+        "PluginManager",
+        "PluginMigration",
+        "PluginRoute"
+      ]
+    },
+    "./plugins/PluginRegistry": {
+      "conditions": {
+        "types": "./dist/plugins/PluginRegistry.d.ts",
+        "import": "./dist/plugins/PluginRegistry.js"
+      },
+      "values": [
+        "PluginRegistry"
+      ],
+      "types": [
+        "PluginMeta"
+      ]
+    },
+    "./plugins/PluginPublisher": {
+      "conditions": {
+        "types": "./dist/plugins/PluginPublisher.d.ts",
+        "import": "./dist/plugins/PluginPublisher.js"
+      },
+      "values": [
+        "PluginPublisher"
+      ],
+      "types": [
+        "PublishResult",
+        "PublishableFile"
+      ]
+    },
+    "./plugins/PluginInstaller": {
+      "conditions": {
+        "types": "./dist/plugins/PluginInstaller.d.ts",
+        "import": "./dist/plugins/PluginInstaller.js"
+      },
+      "values": [
+        "PluginInstaller",
+        "normalizePluginPackageSpec"
+      ],
+      "types": [
+        "InstallResult"
+      ]
+    },
+    "./scheduler": {
+      "conditions": {
+        "types": "./dist/scheduler/index.d.ts",
+        "import": "./dist/scheduler/index.js"
+      },
+      "values": [
+        "ScheduledTask",
+        "Scheduler",
+        "SchedulerLock",
+        "SchedulerRuntimeStore",
+        "cronMatches",
+        "parseCron",
+        "schedulerTaskKey",
+        "task"
+      ],
+      "types": [
+        "MissedRunPolicy",
+        "ScheduledTask",
+        "Scheduler",
+        "SchedulerLock",
+        "SchedulerObserver",
+        "SchedulerOptions",
+        "SchedulerRunRequest",
+        "SchedulerRuntimeStatus",
+        "SchedulerRuntimeStore",
+        "SchedulerScope",
+        "SchedulerTaskSettings",
+        "TaskExecutionContext",
+        "TaskExecutionOptions",
+        "TaskResult",
+        "TaskSchedule"
+      ]
+    },
+    "./permissions": {
+      "conditions": {
+        "types": "./dist/permissions/index.d.ts",
+        "import": "./dist/permissions/index.js"
+      },
+      "values": [
+        "CapabilityAuthorizationError",
+        "CapabilityAuthorizer",
+        "HasRoles",
+        "PermissionAssignments",
+        "PermissionManifest",
+        "PermissionProfiles",
+        "Permissions",
+        "RequirePermissionMiddleware",
+        "RequireRoleMiddleware",
+        "auditCapabilityBindings",
+        "isReservedRoleName"
+      ],
+      "types": [
+        "CapabilityAuthorizationError",
+        "CapabilityAuthorizationInput",
+        "CapabilityAuthorizer",
+        "CapabilityAuthorizerOptions",
+        "CapabilityBinding",
+        "CapabilityName",
+        "CapabilityPrincipal",
+        "CapabilityResolver",
+        "CapabilityScope",
+        "HasRolesInstance",
+        "LegacyPermissionAlias",
+        "ManifestCapability",
+        "PermissionAction",
+        "PermissionAssignments",
+        "PermissionCapability",
+        "PermissionManifest",
+        "PermissionManifestDefinition",
+        "PermissionMiddlewareOptions",
+        "PermissionProfiles",
+        "PermissionRecord",
+        "PermissionScope",
+        "PermissionScreen",
+        "PermissionSubject",
+        "RequirePermissionMiddleware",
+        "RequireRoleMiddleware",
+        "RoleCapabilityPreview",
+        "RoleCapabilityProfile",
+        "RoleRecord",
+        "SyncCapabilitiesOptions",
+        "SyncCapabilitiesResult",
+        "SystemPermissionProfile"
+      ]
+    },
+    "./permissions/client": {
+      "conditions": {
+        "types": "./dist/permissions/client.d.ts",
+        "import": "./dist/permissions/client.js"
+      },
+      "values": [
+        "capabilityClient"
+      ],
+      "types": [
+        "CapabilitySnapshot"
+      ]
+    },
+    "./search": {
+      "conditions": {
+        "types": "./dist/search/index.d.ts",
+        "import": "./dist/search/index.js"
+      },
+      "values": [
+        "ProcessSearchOutboxJob",
+        "Search",
+        "SearchOutbox",
+        "SearchOutboxSweep",
+        "Searchable"
+      ],
+      "types": [
+        "ProcessSearchOutboxJob",
+        "SearchConfig",
+        "SearchHit",
+        "SearchOptions",
+        "SearchOutbox",
+        "SearchOutboxOptions",
+        "SearchOutboxSweep",
+        "SearchResults",
+        "SearchSyncHandler",
+        "SearchSyncMode",
+        "SearchSyncOperation",
+        "SearchableInstance",
+        "SearchableStatic"
+      ]
+    },
+    "./support": {
+      "conditions": {
+        "types": "./dist/support/index.d.ts",
+        "import": "./dist/support/index.js"
+      },
+      "values": [
+        "ApplicationContext",
+        "Pipeline",
+        "isUlid",
+        "isUuidv7",
+        "singleton",
+        "ulid",
+        "ulidTimestamp",
+        "uuidv7",
+        "uuidv7Timestamp"
+      ],
+      "types": [
+        "ApplicationContextSnapshot",
+        "Pipe",
+        "PipeEntry",
+        "PipeFunction",
+        "Pipeline"
+      ]
+    },
+    "./dates": {
+      "conditions": {
+        "types": "./dist/support/date.d.ts",
+        "import": "./dist/support/date.js"
+      },
+      "values": [
+        "addDays",
+        "addHours",
+        "addMinutes",
+        "castDates",
+        "dateCaster",
+        "differenceInDays",
+        "differenceInHours",
+        "differenceInMinutes",
+        "differenceInSeconds",
+        "endOfDay",
+        "format",
+        "formatBetween",
+        "formatDate",
+        "formatRelative",
+        "formatShortRelative",
+        "isToday",
+        "isTomorrow",
+        "isValid",
+        "isYesterday",
+        "parseISO",
+        "parseLocalDate",
+        "startOfDay",
+        "subDays",
+        "subHours",
+        "subMinutes",
+        "timeAgo",
+        "toDate",
+        "toLocal"
+      ],
+      "types": [
+        "DateInput",
+        "FormatOptions",
+        "Locale"
+      ]
+    },
+    "./ui": {
+      "conditions": {
+        "types": "./src/ui/index.ts",
+        "svelte": "./src/ui/index.ts",
+        "import": "./src/ui/index.ts"
+      },
+      "values": [
+        "Alert",
+        "Avatar",
+        "AvatarFallback",
+        "AvatarImage",
+        "Badge",
+        "Button",
+        "Card",
+        "CardContent",
+        "CardDescription",
+        "CardFooter",
+        "CardHeader",
+        "CardTitle",
+        "Icon",
+        "Input",
+        "Label",
+        "Seo",
+        "Separator",
+        "SessionActivityClient",
+        "SessionWarning",
+        "Tabs",
+        "TabsContent",
+        "TabsList",
+        "TabsTrigger",
+        "Toaster",
+        "dismiss",
+        "getToasts",
+        "pauseToast",
+        "resumeToast",
+        "sessionCsrfToken",
+        "toast",
+        "toastSubscribe"
+      ],
+      "types": [
+        "SessionActivityClient",
+        "SessionActivityClientOptions",
+        "SessionActivityClientState",
+        "ToastItem",
+        "ToastOptions",
+        "ToastState",
+        "ToastVariant"
+      ]
+    },
+    "./ui/*": {
+      "conditions": {
+        "svelte": "./src/ui/*"
+      }
+    },
+    "./ui/Alert.svelte": {},
+    "./ui/Avatar.svelte": {},
+    "./ui/AvatarFallback.svelte": {},
+    "./ui/AvatarImage.svelte": {},
+    "./ui/Badge.svelte": {},
+    "./ui/Button.svelte": {},
+    "./ui/Card.svelte": {},
+    "./ui/CardContent.svelte": {},
+    "./ui/CardDescription.svelte": {},
+    "./ui/CardFooter.svelte": {},
+    "./ui/CardHeader.svelte": {},
+    "./ui/CardTitle.svelte": {},
+    "./ui/Icon.svelte": {},
+    "./ui/Input.svelte": {},
+    "./ui/Label.svelte": {},
+    "./ui/Seo.svelte": {},
+    "./ui/Separator.svelte": {},
+    "./ui/SessionWarning.svelte": {},
+    "./ui/Tabs.svelte": {},
+    "./ui/TabsContent.svelte": {},
+    "./ui/TabsList.svelte": {},
+    "./ui/TabsTrigger.svelte": {},
+    "./ui/Toaster.svelte": {},
+    "./ui/index.ts": {
+      "values": [
+        "Alert",
+        "Avatar",
+        "AvatarFallback",
+        "AvatarImage",
+        "Badge",
+        "Button",
+        "Card",
+        "CardContent",
+        "CardDescription",
+        "CardFooter",
+        "CardHeader",
+        "CardTitle",
+        "Icon",
+        "Input",
+        "Label",
+        "Seo",
+        "Separator",
+        "SessionActivityClient",
+        "SessionWarning",
+        "Tabs",
+        "TabsContent",
+        "TabsList",
+        "TabsTrigger",
+        "Toaster",
+        "dismiss",
+        "getToasts",
+        "pauseToast",
+        "resumeToast",
+        "sessionCsrfToken",
+        "toast",
+        "toastSubscribe"
+      ],
+      "types": [
+        "SessionActivityClient",
+        "SessionActivityClientOptions",
+        "SessionActivityClientState",
+        "ToastItem",
+        "ToastOptions",
+        "ToastState",
+        "ToastVariant"
+      ]
+    },
+    "./ui/session-activity.ts": {
+      "values": [
+        "SessionActivityClient",
+        "sessionCsrfToken"
+      ],
+      "types": [
+        "SessionActivityBus",
+        "SessionActivityClient",
+        "SessionActivityClientOptions",
+        "SessionActivityClientState"
+      ]
+    },
+    "./ui/toast.ts": {
+      "values": [
+        "dismiss",
+        "dismissAll",
+        "getToasts",
+        "pauseToast",
+        "resumeToast",
+        "subscribe",
+        "toast"
+      ],
+      "types": [
+        "ToastItem",
+        "ToastOptions",
+        "ToastState",
+        "ToastVariant"
+      ]
+    },
+    "./http": {
+      "conditions": {
+        "types": "./dist/http/index.d.ts",
+        "import": "./dist/http/index.js"
+      },
+      "values": [
+        "Http",
+        "HttpBudgetExceededError",
+        "HttpBudgetUnavailableError",
+        "HttpCircuitOpenError",
+        "HttpClient",
+        "HttpRequestError",
+        "apiFetch",
+        "apiFetchJson",
+        "buildUrl",
+        "getCsrfToken",
+        "interceptHttpForTesting",
+        "redactHttpHeaders",
+        "redactHttpPayload",
+        "registerToast",
+        "signedFetch"
+      ],
+      "types": [
+        "ApiError",
+        "ApiFetchOptions",
+        "ApiResponse",
+        "HttpAfterResponseHook",
+        "HttpBeforeRequestHook",
+        "HttpBudgetConfig",
+        "HttpBudgetExceededError",
+        "HttpBudgetLimit",
+        "HttpBudgetUnavailableError",
+        "HttpCircuitBreakerConfig",
+        "HttpCircuitOpenError",
+        "HttpClient",
+        "HttpClientConfig",
+        "HttpClientResponse",
+        "HttpErrorContext",
+        "HttpErrorHook",
+        "HttpPreparedRequest",
+        "HttpRequestError",
+        "HttpResponseContext",
+        "HttpRetryBackoff",
+        "HttpRetryConfig",
+        "HttpRetryContext",
+        "HttpRetryJitter",
+        "HttpTestingRuntime"
+      ]
+    },
+    "./i18n": {
+      "conditions": {
+        "types": "./dist/i18n/index.d.ts",
+        "svelte": "./src/i18n/index.ts",
+        "import": "./dist/i18n/index.js"
+      },
+      "values": [
+        "createI18nHandle",
+        "createReroute"
+      ],
+      "types": [
+        "I18nHandleConfig",
+        "RerouteConfig"
+      ]
+    },
+    "./i18n/LanguageSwitcher.svelte": {
+      "conditions": {
+        "svelte": "./src/i18n/LanguageSwitcher.svelte"
+      }
+    },
+    "./forms": {
+      "conditions": {
+        "types": "./dist/forms/index.d.ts",
+        "import": "./dist/forms/index.js"
+      },
+      "values": [
+        "FormAuthorizationError",
+        "FormRequest",
+        "FormValidationError",
+        "createFormAction",
+        "loadForm",
+        "validateForm"
+      ],
+      "types": [
+        "FormActionOptions",
+        "FormAuthorizationError",
+        "FormRequest",
+        "FormValidationError",
+        "ValidationAdapter",
+        "z"
+      ]
+    },
+    "./pdf": {
+      "conditions": {
+        "types": "./dist/pdf/index.d.ts",
+        "import": "./dist/pdf/index.js"
+      },
+      "values": [
+        "GeneratePdfJob",
+        "PDF"
+      ],
+      "types": [
+        "DownloadFromEntry",
+        "GeneratePdfJob",
+        "GotenbergConfig",
+        "HtmlPdfBuilder",
+        "MarkdownPdfBuilder",
+        "MergePdfBuilder",
+        "OfficePdfBuilder",
+        "PdfConfig",
+        "PdfJobPayload",
+        "PdfKitConfig",
+        "PdfKitDocumentBuilder",
+        "PdfMargins",
+        "PdfPageSize",
+        "ScreenshotBuilder",
+        "UrlPdfBuilder",
+        "WebhookOptions"
+      ]
+    },
+    "./pdf/GeneratePdfJob": {
+      "conditions": {
+        "types": "./dist/pdf/GeneratePdfJob.d.ts",
+        "import": "./dist/pdf/GeneratePdfJob.js"
+      },
+      "values": [
+        "GeneratePdfJob"
+      ],
+      "types": [
+        "GeneratePdfJob",
+        "PdfJobPayload"
+      ]
+    },
+    "./dashboard": {
+      "conditions": {
+        "types": "./dist/dashboard/index.d.ts",
+        "import": "./dist/dashboard/index.js"
+      },
+      "values": [
+        "Dashboard",
+        "DashboardController",
+        "DashboardOperationError",
+        "authorizeDashboard",
+        "configureDashboard",
+        "configureDashboardProviders",
+        "createConfiguredDashboardDependencyObserver",
+        "createDashboardDependencyObserver",
+        "getDashboardData",
+        "getDashboardHealth",
+        "redactDashboardPayload",
+        "redactDashboardText",
+        "redactDashboardValue"
+      ],
+      "types": [
+        "DashboardAuthorizer",
+        "DashboardConfig",
+        "DashboardController",
+        "DashboardDependency",
+        "DashboardDependencyInventory",
+        "DashboardDependencyOptions",
+        "DashboardDependencyProbe",
+        "DashboardHealthCollectionStatus",
+        "DashboardListFilter",
+        "DashboardOperation",
+        "DashboardOperationError",
+        "DashboardPage",
+        "DashboardPermissionProvider",
+        "DashboardProfileScope",
+        "DashboardProfileUpdate",
+        "DashboardProviders",
+        "DashboardQueueTopologyEntry",
+        "DashboardRole",
+        "DashboardRoleCreateInput",
+        "DashboardUser",
+        "DashboardUserAccess",
+        "DashboardUserAccessInput",
+        "DashboardUserCapabilityInput",
+        "DashboardUserProvider",
+        "DashboardUserRoleInput",
+        "SystemHealth"
+      ]
+    },
+    "./dashboard/schemas": {
+      "conditions": {
+        "types": "./dist/dashboard/schemas.d.ts",
+        "import": "./dist/dashboard/schemas.js"
+      },
+      "values": [
+        "dashboardAccessScopeSchema",
+        "dashboardRoleCreateSchema",
+        "dashboardUserAccessSchema",
+        "dashboardUserCapabilitySchema",
+        "dashboardUserRoleSchema"
+      ],
+      "types": [
+        "DashboardRoleCreateInput",
+        "DashboardUserAccessInput",
+        "DashboardUserCapabilityInput",
+        "DashboardUserRoleInput"
+      ]
+    },
+    "./queue/JobMonitor": {
+      "conditions": {
+        "types": "./dist/queue/JobMonitor.d.ts",
+        "import": "./dist/queue/JobMonitor.js"
+      },
+      "values": [
+        "JobMonitor",
+        "RedisJobScanLimitError"
+      ],
+      "types": [
+        "JobCounts",
+        "JobFilter",
+        "JobInfo",
+        "JobMonitorConfig",
+        "QueueHealth",
+        "QueueRuntime",
+        "RedisJobScanLimitError",
+        "WorkerHeartbeatInfo",
+        "WorkerTelemetrySnapshot"
+      ]
+    },
+    "./scheduler/ScheduleMonitor": {
+      "conditions": {
+        "types": "./dist/scheduler/ScheduleMonitor.d.ts",
+        "import": "./dist/scheduler/ScheduleMonitor.js"
+      },
+      "values": [
+        "ScheduleMonitor",
+        "ScheduleMonitorService"
+      ],
+      "types": [
+        "ScheduleMonitorService",
+        "SchedulerHealth",
+        "TaskInfo",
+        "TaskRunRecord"
+      ]
+    },
+    "./logging/LogViewer": {
+      "conditions": {
+        "types": "./dist/logging/LogViewer.d.ts",
+        "import": "./dist/logging/LogViewer.js"
+      },
+      "values": [
+        "LogViewer",
+        "LogViewerService"
+      ],
+      "types": [
+        "LogEntry",
+        "LogEntryInput",
+        "LogFilter",
+        "LogPage",
+        "LogPruneOptions",
+        "LogStats",
+        "LogViewerConfig",
+        "LogViewerService"
+      ]
+    },
+    "./audit": {
+      "conditions": {
+        "types": "./dist/audit/index.d.ts",
+        "import": "./dist/audit/index.js"
+      },
+      "values": [
+        "Audit",
+        "auditable"
+      ],
+      "types": [
+        "AuditConfig",
+        "AuditDriver",
+        "AuditEntry",
+        "AuditFilter"
+      ]
+    },
+    "./api-keys": {
+      "conditions": {
+        "types": "./dist/api-keys/index.d.ts",
+        "import": "./dist/api-keys/index.js"
+      },
+      "values": [
+        "ApiKeyAccessDeniedError",
+        "ApiKeyRateLimitError",
+        "ApiKeys"
+      ],
+      "types": [
+        "ApiKeyAccessDeniedError",
+        "ApiKeyActorType",
+        "ApiKeyConfig",
+        "ApiKeyPolicyContext",
+        "ApiKeyRateLimit",
+        "ApiKeyRateLimitError",
+        "ApiKeyRecord",
+        "ApiKeyRotationOptions",
+        "ApiKeyValidationContext",
+        "CreateKeyOptions",
+        "CreateServiceAccountOptions"
+      ]
+    },
+    "./webhooks": {
+      "conditions": {
+        "types": "./dist/webhooks/index.d.ts",
+        "import": "./dist/webhooks/index.js"
+      },
+      "values": [
+        "IncomingWebhookController",
+        "IncomingWebhookDto",
+        "IncomingWebhookError",
+        "IncomingWebhookRequest",
+        "IncomingWebhookResource",
+        "ProcessIncomingWebhookJob",
+        "ReceiveIncomingWebhookAction",
+        "WebhookInbox",
+        "WebhookInboxSweep",
+        "WebhookSignatureError",
+        "Webhooks",
+        "incomingWebhookSchema"
+      ],
+      "types": [
+        "IncomingWebhookController",
+        "IncomingWebhookDto",
+        "IncomingWebhookError",
+        "IncomingWebhookReceipt",
+        "IncomingWebhookRequest",
+        "IncomingWebhookResource",
+        "IncomingWebhookSource",
+        "ProcessIncomingWebhookJob",
+        "ReceiveIncomingWebhookAction",
+        "WebhookConfig",
+        "WebhookDelivery",
+        "WebhookEndpoint",
+        "WebhookInboxConfig",
+        "WebhookInboxEntry",
+        "WebhookInboxReceiveInput",
+        "WebhookInboxReceiveResult",
+        "WebhookInboxStatus",
+        "WebhookInboxSweep",
+        "WebhookInboxVerifier",
+        "WebhookSignatureError"
+      ]
+    },
+    "./teams": {
+      "conditions": {
+        "types": "./dist/teams/index.d.ts",
+        "import": "./dist/teams/index.js"
+      },
+      "values": [
+        "Teams"
+      ],
+      "types": [
+        "Team",
+        "TeamInvitation",
+        "TeamInvitationLookup",
+        "TeamMember",
+        "TeamRole",
+        "TeamsConfig"
+      ]
+    },
+    "./email-templates": {
+      "conditions": {
+        "types": "./dist/email-templates/index.d.ts",
+        "import": "./dist/email-templates/index.js"
+      },
+      "values": [
+        "EmailTemplate",
+        "EmailTemplates"
+      ],
+      "types": [
+        "EmailTemplate",
+        "RenderResult",
+        "TemplateConfig"
+      ]
+    },
+    "./uploads": {
+      "conditions": {
+        "types": "./dist/uploads/index.d.ts",
+        "import": "./dist/uploads/index.js"
+      },
+      "values": [
+        "Uploads"
+      ],
+      "types": [
+        "FileUpload",
+        "UploadOptions",
+        "UploadsConfig"
+      ]
+    },
+    "./feature-flags": {
+      "conditions": {
+        "types": "./dist/feature-flags/index.d.ts",
+        "import": "./dist/feature-flags/index.js"
+      },
+      "values": [
+        "Features"
+      ],
+      "types": [
+        "FeatureFlag",
+        "FeatureFlagDefinition",
+        "FeatureFlagOverride",
+        "FeatureFlagsConfig"
+      ]
+    },
+    "./excel": {
+      "conditions": {
+        "types": "./dist/excel/index.d.ts",
+        "import": "./dist/excel/index.js"
+      },
+      "values": [
+        "Excel",
+        "SheetBuilder",
+        "Spreadsheet"
+      ],
+      "types": [
+        "ColumnDef",
+        "ExportOptions",
+        "ImportOptions",
+        "ImportStreamOptions",
+        "SheetBuilder",
+        "SheetDef",
+        "Spreadsheet"
+      ]
+    },
+    "./testing": {
+      "conditions": {
+        "types": "./dist/testing/index.d.ts",
+        "import": "./dist/testing/index.js"
+      },
+      "values": [
+        "Factory",
+        "FakeClock",
+        "FakeEvents",
+        "FakeHttp",
+        "FakeMail",
+        "FakeMailTransport",
+        "FakeNotifications",
+        "FakeQueue",
+        "QueueRecoveryHarness",
+        "WebhookInboxHarness",
+        "actingAs",
+        "assertApplicationContext",
+        "assertDatabaseCount",
+        "assertDatabaseHas",
+        "assertDatabaseMissing",
+        "createContextRequestEvent",
+        "createRequestEvent",
+        "fakeClock",
+        "fakeEvents",
+        "fakeHttp",
+        "fakeMail",
+        "fakeMailer",
+        "fakeNotifications",
+        "fakeQueue",
+        "refreshDatabase",
+        "runWithContext",
+        "useSvelarTest",
+        "withActor",
+        "withQueueRecovery",
+        "withTenant",
+        "withWebhookInbox"
+      ],
+      "types": [
+        "Factory",
+        "FakeClock",
+        "FakeClockAdapter",
+        "FakeClockOptions",
+        "FakeEventRecord",
+        "FakeEvents",
+        "FakeEventsOptions",
+        "FakeHttp",
+        "FakeHttpRecord",
+        "FakeHttpResponse",
+        "FakeMail",
+        "FakeMailRecord",
+        "FakeMailTransport",
+        "FakeNotificationRecord",
+        "FakeNotifications",
+        "FakeOptions",
+        "FakePredicate",
+        "FakeQueue",
+        "FakeQueueRecord",
+        "InboxAcceptanceRecord",
+        "QueueRecoveryExpectation",
+        "QueueRecoveryHarness",
+        "QueueRecoveryHarnessOptions",
+        "QueueRecoveryHarnessTarget",
+        "RefreshDatabaseOptions",
+        "RequestEventOptions",
+        "ScopedFakeMailRecord",
+        "TestApplicationContext",
+        "UseSvelarTestOptions",
+        "WebhookInboxHarness",
+        "WebhookInboxHarnessTarget"
+      ]
+    }
+  }
+}
