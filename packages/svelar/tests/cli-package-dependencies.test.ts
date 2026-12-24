@@ -143,7 +143,7 @@ describe('Generated app dependency compatibility', () => {
   it('keeps all shadcn components and post-install dependency versions aligned with the manifest', () => {
     const app = manifest();
     const [generator, install, sync, ...unexpected] = app.scripts['ui:install'].split(' && ');
-    expect(generator).toBe('npm exec --package shadcn-svelte@latest -- shadcn-svelte add --all --yes');
+    expect(generator).toBe('npm exec --package shadcn-svelte@1.8.2 -- shadcn-svelte add --all --yes');
     expect(install).toMatch(/^npm install --save-prod /);
     expect(sync).toBe('svelte-kit sync');
     expect(unexpected).toEqual([]);

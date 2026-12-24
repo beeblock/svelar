@@ -167,6 +167,7 @@ export class NewCommand extends Command {
     const appKey = randomBytes(32).toString('hex');
     const internalSecret = randomBytes(16).toString('hex');
     const envContent = T.envExample()
+      .replace('# APP_ENV=production', 'APP_ENV=local')
       .replace('APP_KEY=change-me-to-a-random-string', `APP_KEY=${appKey}`)
       .replace('INTERNAL_SECRET=change-me-to-a-random-string', `INTERNAL_SECRET=${internalSecret}`);
     write('.env', envContent);
@@ -251,7 +252,9 @@ export class NewCommand extends Command {
 
 
     // ── 5. Seeder ─────────────────────────────────────────
-    write('src/lib/database/seeders/DatabaseSeeder.ts', T.databaseSeeder());
+    write('src/lib/database/seeders/CatalogSeeder.ts', T.catalogSeeder());
+    write('src/lib/database/seeders/DemoSeeder.ts', T.demoSeeder());
+    write('src/lib/database/seeders/DatabaseSeeder.ts', T.databaseSeeder({ demo: true }));
 
     // ── 6. Auth pages ─────────────────────────────────────
     this.info('Creating auth pages...');
@@ -360,64 +363,15 @@ export class NewCommand extends Command {
 
     this.success(`Project structure created (${structureLabel})`);
 
-    // ── 14. Install dependencies ──────────────────────────
     if (!flags['no-install']) {
-      this.info('Installing dependencies...');
-      try {
-        execSync('npm install', {
-          cwd: projectDir,
-          stdio: 'inherit',
-        });
-        this.success('Dependencies installed');
-      } catch {
-        this.warn('npm install failed — run it manually with: cd ' + projectName + ' && npm install');
-      }
-
-      // ── 15. Prepare SvelteKit generated files ───────────
-      this.info('Preparing SvelteKit...');
-      try {
-        execSync('npx svelte-kit sync', {
-          cwd: projectDir,
-          stdio: 'inherit',
-        });
-        this.success('SvelteKit prepared');
-      } catch {
-        this.warn('SvelteKit sync failed — run manually: cd ' + projectName + ' && npx svelte-kit sync');
-      }
-
-      // ── 16. Install shadcn-svelte components ─────────────
-      this.info('Installing shadcn-svelte components...');
-      try {
-        execSync('npm run ui:install', {
-          cwd: projectDir,
-          stdio: 'inherit',
-        });
-        this.success('shadcn-svelte components installed');
-      } catch {
-        this.warn('shadcn-svelte setup failed — run manually: cd ' + projectName + ' && npm run ui:install');
-      }
-
-      // ── 17. Run migrations and seed ─────────────────────
-      this.info('Running migrations...');
-      try {
-        execSync('npx svelar migrate', {
-          cwd: projectDir,
-          stdio: 'inherit',
-        });
-        this.success('Migrations complete');
-      } catch {
-        this.warn('Migrations failed — run manually: cd ' + projectName + ' && npx svelar migrate');
-      }
-
-      this.info('Seeding database...');
-      try {
-        execSync('npx svelar seed:run', {
-          cwd: projectDir,
-          stdio: 'inherit',
-        });
-        this.success('Database seeded');
-      } catch {
-        this.warn('Seeding failed — run manually: cd ' + projectName + ' && npx svelar seed:run');
+      const steps = ['npm install', 'npx svelte-kit sync', 'npm run ui:install', 'npx svelar migrate', 'npx svelar seed:run'];
+      for (const [index, command] of steps.entries()) {
+        this.info(`Running ${command}...`);
+        try {
+          execSync(command, { cwd: projectDir, stdio: 'inherit' });
+        } catch (cause) {
+          throw new Error(`Setup stopped at "${command}". Files kept in ${projectDir}. Fix the error, then run there: ${steps.slice(index).join(' && ')}`, { cause });
+        }
       }
     }
 
@@ -433,10 +387,6 @@ export class NewCommand extends Command {
       this.log('    npx svelar seed:run');
     }
     this.log('    npm run dev');
-    this.log('');
-    this.log('  Default accounts:');
-    this.log('    Admin: admin@svelar.dev / admin123');
-    this.log('    Demo:  demo@svelar.dev / password');
     this.log('');
   }
 }

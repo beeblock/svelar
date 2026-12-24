@@ -5,6 +5,8 @@
  * Used by NewCommand.ts to write project files.
  */
 
+import { UI_INSTALL_PREFIX } from '../UiInstall.js';
+
 export type ValidationProvider = 'zod' | 'valibot';
 
 export class NewCommandTemplates {
@@ -94,7 +96,7 @@ export class NewCommandTemplates {
 						"test:e2e": "playwright test",
 						"test:coverage": "svelte-kit sync && vitest run --coverage",
 						"ui:install":
-							"npm exec --package shadcn-svelte@latest -- shadcn-svelte add --all --yes && npm install --save-prod "
+							UI_INSTALL_PREFIX
 							+ Object.entries(uiDependencies).map(([dependency, version]) => `${dependency}@${version}`).join(' ')
 							+ " && svelte-kit sync",
 					},
@@ -710,7 +712,7 @@ export {};
  * This runs once when the server starts.
  */
 
-import { Connection } from '@beeblock/svelar/database';
+import { Connection, databaseConfig } from '@beeblock/svelar/database';
 import { container } from '@beeblock/svelar/container';
 import { config } from '@beeblock/svelar/config';
 import { Hash } from '@beeblock/svelar/hashing';
@@ -746,38 +748,7 @@ await config.loadFromDirectory('config');
 Permissions.registerManifest(permissionManifest);
 
 // ── Database ───────────────────────────────────────────────
-Connection.configure({
-  default: config.get('database.default', process.env.DB_DRIVER ?? 'sqlite'),
-  connections: {
-    sqlite: {
-      driver: 'sqlite',
-      filename: config.get('database.connections.sqlite.filename', process.env.DB_PATH ?? 'database.db'),
-    },
-    postgres: {
-      driver: 'postgres',
-      url: config.get('database.connections.postgres.url', process.env.DATABASE_URL),
-      host: config.get('database.connections.postgres.host', process.env.DB_HOST ?? 'localhost'),
-      port: config.get('database.connections.postgres.port', Number(process.env.DB_PORT ?? 5432)),
-      database: config.get('database.connections.postgres.database', process.env.DB_NAME ?? 'svelar_db'),
-      user: config.get('database.connections.postgres.user', process.env.DB_USER ?? 'postgres'),
-      password: config.get('database.connections.postgres.password', process.env.DB_PASSWORD ?? ''),
-      prepare: config.get(
-        'database.connections.postgres.prepare',
-        process.env.DB_PREPARE ? process.env.DB_PREPARE !== 'false' : process.env.DB_HOST !== 'pgbouncer'
-      ),
-    },
-    mysql: {
-      driver: 'mysql',
-      url: config.get('database.connections.mysql.url', process.env.DATABASE_URL),
-      host: config.get('database.connections.mysql.host', process.env.DB_HOST ?? 'localhost'),
-      port: config.get('database.connections.mysql.port', Number(process.env.DB_PORT ?? 3306)),
-      database: config.get('database.connections.mysql.database', process.env.DB_NAME ?? 'svelar_db'),
-      user: config.get('database.connections.mysql.user', process.env.DB_USER ?? 'root'),
-      password: config.get('database.connections.mysql.password', process.env.DB_PASSWORD ?? ''),
-      serverPublicKey: config.get('database.connections.mysql.serverPublicKey', process.env.DB_MYSQL_SERVER_PUBLIC_KEY),
-    },
-  },
-});
+Connection.configure(databaseConfig(config.get('database')));
 
 // ── Hashing (scrypt, zero dependencies) ───────────────────
 // The same database backend is configured in web, worker and scheduler bootstrap.
@@ -1132,6 +1103,8 @@ export const { handle, handleError } = createSvelarApp({
 # APP_KEY: Encryption key for cookies, sessions, and tokens. Must be unique per environment.
 # Generate with: npx svelar key:generate
 APP_KEY=change-me-to-a-random-string
+# APP_ENV: set to local for demo seed data, production on servers.
+# APP_ENV=production
 # APP_NAME: Displayed in emails, page titles, and meta tags.
 APP_NAME=My App
 # APP_URL: Full public URL of your app. Used for CORS, redirects, and link generation.
@@ -1182,7 +1155,7 @@ DB_PATH=database.db
 # DB_NAME=svelar_db
 # DB_USER=postgres
 # DB_PASSWORD=secret
-# DB_PREPARE=false # Keep disabled unless the pool supports protocol-level prepared statements.
+# DB_PREPARE=false # Opt in only for direct PostgreSQL or verified compatible pools.
 
 # MySQL (uncomment to switch)
 # DB_DRIVER=mysql
@@ -3763,29 +3736,85 @@ export default class AddRoleToUsers extends Migration {
 
 	// ─── Seeders ───────────────────────────────────────────────
 
-	static databaseSeeder(): string {
+	static databaseSeeder({ demo = false } = {}): string {
+		// Updates can add a missing DatabaseSeeder without the new app's companion files.
+		if (!demo) return this.catalogSeeder('DatabaseSeeder');
 		return `import { Seeder } from '@beeblock/svelar/database';
+import { CatalogSeeder } from '$lib/database/seeders/CatalogSeeder.js';
+import { DemoSeeder } from '$lib/database/seeders/DemoSeeder.js';
+
+export class DatabaseSeeder extends Seeder {
+  async run(): Promise<void> {
+    await this.call(DemoSeeder.enabled() ? DemoSeeder : CatalogSeeder);
+  }
+}
+`;
+	}
+
+	static catalogSeeder(name: 'CatalogSeeder' | 'DatabaseSeeder' = 'CatalogSeeder'): string {
+		return `import { Seeder } from '@beeblock/svelar/database';
+import { Permissions } from '@beeblock/svelar/permissions';
+import { CapabilitySeeder } from '$lib/database/seeders/CapabilitySeeder.js';
+
+export class ${name} extends Seeder {
+  async run(): Promise<void> {
+    await this.call(CapabilitySeeder);
+
+    for (const permission of [
+      { name: 'manage-users', description: 'Create, edit, delete users' },
+      { name: 'manage-roles', description: 'Assign and manage roles' },
+      { name: 'manage-posts', description: 'Edit or delete any post' },
+      { name: 'create-posts', description: 'Create new posts' },
+      { name: 'view-dashboard', description: 'Access the dashboard' },
+      { name: 'view-admin', description: 'Access admin panel' },
+    ]) {
+      if (!await Permissions.findPermission(permission.name)) await Permissions.createPermission(permission);
+    }
+
+    // Catalog only: existing grants and provisioning decisions belong to the operator.
+    for (const role of [
+      { name: 'admin', description: 'Full access to everything' },
+      { name: 'editor', description: 'Can manage posts' },
+      { name: 'user', description: 'Regular user' },
+    ]) {
+      if (!await Permissions.findRole(role.name)) await Permissions.createRole(role);
+    }
+  }
+}
+`;
+	}
+
+	static demoSeeder(): string {
+		return `import { Connection, Seeder } from '@beeblock/svelar/database';
 import { Hash } from '@beeblock/svelar/hashing';
 import { Permissions } from '@beeblock/svelar/permissions';
 import { User } from '$lib/modules/auth/User.js';
 import { Post } from '$lib/modules/posts/Post.js';
-import { CapabilitySeeder } from './CapabilitySeeder.js';
+import { CatalogSeeder } from '$lib/database/seeders/CatalogSeeder.js';
 
-export class DatabaseSeeder extends Seeder {
+export class DemoSeeder extends Seeder {
+  static enabled(): boolean {
+    // A missing environment must not provision accounts with known passwords.
+    const local = ['local', 'development', 'dev', 'test', 'testing'];
+    const modes = [process.env.NODE_ENV, process.env.APP_ENV].filter(value => value !== undefined);
+    return modes.length > 0 && modes.every(value => local.includes(value.trim().toLowerCase()));
+  }
+
   async run(): Promise<void> {
-    await new CapabilitySeeder().run();
-    // ── Create Permissions ────────────────────────────────
-    await Permissions.createPermission({ name: 'manage-users', description: 'Create, edit, delete users' });
-    await Permissions.createPermission({ name: 'manage-roles', description: 'Assign and manage roles' });
-    await Permissions.createPermission({ name: 'manage-posts', description: 'Edit or delete any post' });
-    await Permissions.createPermission({ name: 'create-posts', description: 'Create new posts' });
-    await Permissions.createPermission({ name: 'view-dashboard', description: 'Access the dashboard' });
-    await Permissions.createPermission({ name: 'view-admin', description: 'Access admin panel' });
+    if (!DemoSeeder.enabled()) throw new Error('DemoSeeder is restricted to local development and tests.');
+    await this.call(CatalogSeeder);
+    const adminPassword = await Hash.make('admin123');
+    const demoPassword = await Hash.make('password');
+    await Connection.transaction(() => this.seedDemo(adminPassword, demoPassword));
+    console.log('[Seeder] Admin: admin@svelar.dev / admin123');
+    console.log('[Seeder] Demo:  demo@svelar.dev / password');
+  }
 
-    // ── Create Roles ─────────────────────────────────────
-    const adminRole = await Permissions.createRole({ name: 'admin', description: 'Full access to everything' });
-    const editorRole = await Permissions.createRole({ name: 'editor', description: 'Can manage posts' });
-    const userRole = await Permissions.createRole({ name: 'user', description: 'Regular user' });
+  private async seedDemo(adminPassword: string, demoPassword: string): Promise<void> {
+    const adminRole = await Permissions.findRole('admin');
+    const editorRole = await Permissions.findRole('editor');
+    const userRole = await Permissions.findRole('user');
+    if (!adminRole || !editorRole || !userRole) throw new Error('Missing demo roles.');
 
     // ── Assign Permissions to Roles ──────────────────────
     const allPerms = await Permissions.allPermissions();
@@ -3806,26 +3835,22 @@ export class DatabaseSeeder extends Seeder {
     }
 
     // ── Create Admin User ────────────────────────────────
-    // WARNING: Change these credentials before deploying to production!
-    const adminPassword = await Hash.make('admin123');
     const admin = await User.create({
       name: 'Admin',
       email: 'admin@svelar.dev',
       password: adminPassword,
       role: 'admin',
     });
-    await Permissions.assignRole('User', (admin as any).id, adminRole.id);
+    await Permissions.assignRole('User', admin.id, adminRole.id);
 
     // ── Create Demo User ─────────────────────────────────
-    // WARNING: Remove this user before deploying to production!
-    const demoPassword = await Hash.make('password');
     const demo = await User.create({
       name: 'Demo User',
       email: 'demo@svelar.dev',
       password: demoPassword,
       role: 'user',
     });
-    await Permissions.assignRole('User', (demo as any).id, userRole.id);
+    await Permissions.assignRole('User', demo.id, userRole.id);
 
     // ── Create Sample Posts ──────────────────────────────
     await Post.create({
@@ -3833,7 +3858,7 @@ export class DatabaseSeeder extends Seeder {
       slug: 'getting-started-with-svelar',
       body: 'Svelar brings Laravel-style conventions to SvelteKit. Models, migrations, middleware, and more.',
       published: true,
-      user_id: (admin as any).id,
+      user_id: admin.id,
     });
 
     await Post.create({
@@ -3841,7 +3866,7 @@ export class DatabaseSeeder extends Seeder {
       slug: 'eloquent-style-orm-in-typescript',
       body: 'Query your database with a fluent API: User.where("active", true).with("posts").orderBy("name").get().',
       published: true,
-      user_id: (demo as any).id,
+      user_id: demo.id,
     });
 
     await Post.create({
@@ -3849,12 +3874,8 @@ export class DatabaseSeeder extends Seeder {
       slug: 'draft-post',
       body: 'This is a draft post that is not published yet. It demonstrates the published/unpublished toggle.',
       published: false,
-      user_id: (demo as any).id,
+      user_id: demo.id,
     });
-
-    console.log('[Seeder] Database seeded successfully.');
-    console.log('[Seeder] Admin: admin@svelar.dev / admin123');
-    console.log('[Seeder] Demo:  demo@svelar.dev / password');
   }
 }
 `;
@@ -3943,6 +3964,7 @@ export const actions: Actions = {
 
 	static loginPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { authPageHref } from '$lib/shared/components/auth-links.js';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
@@ -3994,7 +4016,7 @@ export const actions: Actions = {
         </Alert>
       {/if}
 
-      <form method="POST" use:enhance novalidate class="space-y-4">
+      <form method="POST" {@attach fromAction(enhance)} novalidate class="space-y-4">
         <div class="space-y-2">
           <Label for="email">Email</Label>
           <Input
@@ -4146,6 +4168,7 @@ export const actions: Actions = {
 
 	static registerPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { authPageHref } from '$lib/shared/components/auth-links.js';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
@@ -4190,7 +4213,7 @@ export const actions: Actions = {
         </Alert>
       {/if}
 
-      <form method="POST" use:enhance novalidate class="space-y-4">
+      <form method="POST" {@attach fromAction(enhance)} novalidate class="space-y-4">
         <div class="space-y-2">
           <Label for="name">Name</Label>
           <Input
@@ -4353,6 +4376,7 @@ export const actions: Actions = {
 
 	static forgotPasswordPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { authPageHref } from '$lib/shared/components/auth-links.js';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
@@ -4392,7 +4416,7 @@ export const actions: Actions = {
       {/if}
 
       {#if !submitted}
-        <form method="POST" use:enhance novalidate class="space-y-4">
+        <form method="POST" {@attach fromAction(enhance)} novalidate class="space-y-4">
           <div class="space-y-2">
             <Label for="email">Email</Label>
             <Input
@@ -4506,6 +4530,7 @@ export const actions: Actions = {
 
 	static resetPasswordPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
   import { resetPasswordSchema } from '$lib/modules/auth/schemas';
@@ -4549,7 +4574,7 @@ export const actions: Actions = {
         </Alert>
       {/if}
 
-      <form method="POST" use:enhance novalidate class="space-y-4">
+      <form method="POST" {@attach fromAction(enhance)} novalidate class="space-y-4">
         <input type="hidden" name="token" value={$form.token} />
         <input type="hidden" name="email" value={$form.email} />
 
@@ -4712,6 +4737,7 @@ export const actions: Actions = {
 
 	static otpLoginPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { authPageHref } from '$lib/shared/components/auth-links.js';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
@@ -4789,7 +4815,7 @@ export const actions: Actions = {
       {/if}
 
       {#if !codeSent}
-        <form method="POST" action="?/send" use:requestEnhance novalidate class="space-y-4">
+        <form method="POST" action="?/send" {@attach fromAction(requestEnhance)} novalidate class="space-y-4">
           <div class="space-y-2">
             <Label for="email">Email</Label>
             <Input
@@ -4812,7 +4838,7 @@ export const actions: Actions = {
           </Button>
         </form>
       {:else}
-        <form method="POST" action="?/verify" use:verifyEnhance novalidate class="space-y-4">
+        <form method="POST" action="?/verify" {@attach fromAction(verifyEnhance)} novalidate class="space-y-4">
           <input type="hidden" name="email" value={email} />
 
           <div class="space-y-2">
@@ -5029,18 +5055,21 @@ export const load = guardAuth();
   function isActive(href: string, exact: boolean, pathname: string): boolean {
     return exact ? pathname === href : pathname.startsWith(href);
   }
+
+  const navigation = $derived(navItems.map((item) => ({
+    ...item, active: isActive(item.href, item.exact, page.url.pathname),
+  })));
 </script>
 
 <div class="flex min-h-[calc(100vh-130px)]">
   <aside class="w-64 border-r border-border bg-muted/50 hidden md:block">
     <nav class="p-4 space-y-1">
-      {#each navItems as item}
-        {@const active = isActive(item.href, item.exact, page.url.pathname)}
+      {#each navigation as item}
         <a
           href={item.href}
-          class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors {active ? 'bg-brand/10 text-brand' : 'text-foreground hover:bg-muted hover:text-foreground'}"
+          class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors {item.active ? 'bg-brand/10 text-brand' : 'text-foreground hover:bg-muted hover:text-foreground'}"
         >
-          <Icon icon={item.icon} size={20} class={active ? 'text-brand' : 'text-muted-foreground/70'} />
+          <Icon icon={item.icon} size={20} class={item.active ? 'text-brand' : 'text-muted-foreground/70'} />
           {item.label}
         </a>
       {/each}
@@ -5251,6 +5280,7 @@ export const actions: Actions = {
 
 	static apiKeysPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import type { PageProps } from './$types';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
@@ -5364,7 +5394,7 @@ export const actions: Actions = {
     <Card>
       <CardHeader><CardTitle>Create New API Key</CardTitle></CardHeader>
       <CardContent>
-        <form method="POST" action="?/create" use:enhanceCreateKey class="space-y-4">
+        <form method="POST" action="?/create" {@attach fromAction(enhanceCreateKey)} class="space-y-4">
           <div class="space-y-2">
             <Label for="keyName">Key Name</Label>
             <Input
@@ -5434,7 +5464,7 @@ export const actions: Actions = {
                     </div>
                   {/if}
                 </div>
-                <form method="POST" action="?/revoke" use:enhanceRevoke>
+                <form method="POST" action="?/revoke" {@attach fromAction(enhanceRevoke)}>
                   <input type="hidden" name="keyId" value={key.id} />
                   <Button size="sm" variant="destructive" type="submit" disabled={$revoking}
                     onclick={(e) => { if (!confirm('Revoke key "' + key.name + '"?')) e.preventDefault(); }}>
@@ -5469,7 +5499,7 @@ export const actions: Actions = {
 
 
 	static teamPageSvelte(): string {
-		return "<script lang=\"ts\">\n  import { enhance } from '$app/forms';\n  import { superForm } from 'sveltekit-superforms';\n  import { Button, Badge, Card, CardHeader, CardTitle, CardDescription, CardContent, Input, Label, Alert } from '@beeblock/svelar/ui';\n\n  let { data, form: actionData } = $props();\n  let members = $state<any[]>([]);\n  let invitations = $state<any[]>([]);\n  let showInviteForm = $state(false);\n  let alertMessage = $state('');\n  let alertType = $state<'success' | 'error'>('success');\n\n  // svelte-ignore state_referenced_locally\n  const {\n    form: inviteForm,\n    errors: inviteErrors,\n    enhance: enhanceInvite,\n    delayed: inviting,\n  } = superForm(data.inviteForm, {\n    resetForm: true,\n  });\n\n  // svelte-ignore state_referenced_locally\n  const {\n    form: teamForm,\n    errors: teamErrors,\n    enhance: enhanceUpdateTeam,\n    delayed: updatingTeam,\n  } = superForm(data.updateTeamForm);\n\n  $effect(() => {\n    members = data.members;\n    invitations = data.invitations;\n    if (data.team) {\n      $inviteForm.teamId = data.team.id;\n      $teamForm.teamId = data.team.id;\n      $teamForm.name = data.team.name ?? '';\n    }\n  });\n\n  $effect(() => {\n    if (actionData?.invited) { alertMessage = 'Invitation sent to ' + actionData.invited; alertType = 'success'; showInviteForm = false; }\n    if (actionData?.removed) { alertMessage = 'Member removed'; alertType = 'success'; }\n    if (actionData?.cancelled) { alertMessage = 'Invitation cancelled'; alertType = 'success'; }\n    if (actionData?.updated) { alertMessage = 'Team updated'; alertType = 'success'; }\n    if (actionData?.error) { alertMessage = actionData.error; alertType = 'error'; }\n  });\n</script>\n\n<svelte:head>\n  <title>Team</title>\n</svelte:head>\n\n<div class=\"space-y-8\">\n  <div>\n    <h1 class=\"text-3xl font-bold text-foreground\">Team</h1>\n    <p class=\"text-muted-foreground mt-1\">Manage your team members and invitations</p>\n  </div>\n\n  {#if alertMessage}\n    <Alert variant={alertType === 'error' ? 'destructive' : 'default'}>\n      <span class=\"text-sm\">{alertMessage}</span>\n    </Alert>\n  {/if}\n\n  {#if data.team}\n    <Card>\n      <CardHeader><CardTitle>Team Info</CardTitle></CardHeader>\n      <CardContent>\n        <form method=\"POST\" action=\"?/updateTeam\" use:enhanceUpdateTeam novalidate class=\"space-y-4\">\n          <input type=\"hidden\" name=\"teamId\" bind:value={$teamForm.teamId} />\n          <div>\n            <Label for=\"teamName\">Team Name</Label>\n            <div class=\"flex gap-2 mt-2\">\n              <Input\n                id=\"teamName\"\n                name=\"name\"\n                bind:value={$teamForm.name}\n                aria-invalid={$teamErrors.name ? 'true' : undefined}\n                disabled={$updatingTeam}\n                class=\"flex-1\"\n              />\n              <Button type=\"submit\" disabled={$updatingTeam}>{$updatingTeam ? 'Saving...' : 'Save'}</Button>\n            </div>\n            {#if $teamErrors.name}<p class=\"mt-1 text-xs text-red-600\">{$teamErrors.name[0]}</p>{/if}\n          </div>\n        </form>\n      </CardContent>\n    </Card>\n\n    <Card>\n      <CardHeader>\n        <CardTitle>Invite Member</CardTitle>\n        <CardDescription>Invite someone to join your team</CardDescription>\n      </CardHeader>\n      <CardContent>\n        {#if showInviteForm}\n          <form method=\"POST\" action=\"?/invite\" use:enhanceInvite novalidate class=\"space-y-4\">\n            <input type=\"hidden\" name=\"teamId\" bind:value={$inviteForm.teamId} />\n            <div>\n              <Label for=\"email\">Email</Label>\n              <Input\n                id=\"email\"\n                name=\"email\"\n                type=\"email\"\n                placeholder=\"member@example.com\"\n                bind:value={$inviteForm.email}\n                aria-invalid={$inviteErrors.email ? 'true' : undefined}\n                disabled={$inviting}\n                class=\"mt-2\"\n              />\n              {#if $inviteErrors.email}<p class=\"mt-1 text-xs text-red-600\">{$inviteErrors.email[0]}</p>{/if}\n            </div>\n            <div>\n              <Label for=\"role\">Role</Label>\n              <select\n                id=\"role\"\n                name=\"role\"\n                bind:value={$inviteForm.role}\n                disabled={$inviting}\n                class=\"mt-2 w-full px-3 py-2 border border-border rounded-md text-sm\"\n              >\n                <option value=\"member\">Member</option>\n                <option value=\"admin\">Admin</option>\n              </select>\n            </div>\n            <div class=\"flex gap-2\">\n              <Button type=\"submit\" disabled={$inviting}>{$inviting ? 'Sending...' : 'Send Invite'}</Button>\n              <Button type=\"button\" variant=\"outline\" disabled={$inviting} onclick={() => (showInviteForm = false)}>Cancel</Button>\n            </div>\n          </form>\n        {:else}\n          <Button onclick={() => (showInviteForm = true)}>Invite Member</Button>\n        {/if}\n      </CardContent>\n    </Card>\n\n    <Card>\n      <CardHeader>\n        <CardTitle>Members</CardTitle>\n        <CardDescription>{members.length} member(s)</CardDescription>\n      </CardHeader>\n      <CardContent>\n        {#if members.length > 0}\n          <div class=\"space-y-3\">\n            {#each members as member (member.id)}\n              <div class=\"flex items-center justify-between p-3 border border-border rounded-lg\">\n                <div>\n                  <p class=\"font-medium text-foreground\">\n                    {member.userId == data.user.id ? data.user.name + ' (you)' : 'User #' + member.userId}\n                  </p>\n                  <p class=\"text-xs text-muted-foreground\">Joined {new Date(member.joinedAt).toLocaleDateString()}</p>\n                </div>\n                <div class=\"flex items-center gap-2\">\n                  <Badge variant={member.role === 'owner' ? 'destructive' : 'default'}>\n                    {member.role.charAt(0).toUpperCase() + member.role.slice(1)}\n                  </Badge>\n                  {#if member.role !== 'owner' && member.userId != data.user.id}\n                    <form method=\"POST\" action=\"?/removeMember\" use:enhance novalidate>\n                      <input type=\"hidden\" name=\"teamId\" value={data.team.id} />\n                      <input type=\"hidden\" name=\"userId\" value={member.userId} />\n                      <Button size=\"sm\" variant=\"destructive\" type=\"submit\"\n                        onclick={(e) => { if (!confirm('Remove this member?')) e.preventDefault(); }}>\n                        Remove\n                      </Button>\n                    </form>\n                  {/if}\n                </div>\n              </div>\n            {/each}\n          </div>\n        {:else}\n          <p class=\"text-sm text-muted-foreground text-center py-4\">No members yet</p>\n        {/if}\n      </CardContent>\n    </Card>\n\n    {#if invitations.length > 0}\n      <Card>\n        <CardHeader>\n          <CardTitle>Pending Invitations</CardTitle>\n          <CardDescription>{invitations.length} pending</CardDescription>\n        </CardHeader>\n        <CardContent>\n          <div class=\"space-y-2\">\n            {#each invitations as inv (inv.id)}\n              <div class=\"flex items-center justify-between p-3 border border-border rounded-lg bg-muted/50\">\n                <div>\n                  <p class=\"font-medium text-foreground\">{inv.email}</p>\n                  <p class=\"text-xs text-muted-foreground\">Expires {new Date(inv.expiresAt).toLocaleDateString()}</p>\n                </div>\n                <div class=\"flex items-center gap-2\">\n                  <Badge variant=\"secondary\">{inv.role}</Badge>\n                  <form method=\"POST\" action=\"?/cancelInvitation\" use:enhance novalidate>\n                    <input type=\"hidden\" name=\"invitationId\" value={inv.id} />\n                    <Button size=\"sm\" variant=\"outline\" type=\"submit\">Cancel</Button>\n                  </form>\n                </div>\n              </div>\n            {/each}\n          </div>\n        </CardContent>\n      </Card>\n    {/if}\n  {:else}\n    <Card>\n      <CardContent class=\"pt-8 text-center\">\n        <p class=\"text-muted-foreground\">Could not load team data. Try refreshing the page.</p>\n      </CardContent>\n    </Card>\n  {/if}\n</div>\n";
+		return "<script lang=\"ts\">\n  import { fromAction } from 'svelte/attachments';\n  import { enhance } from '$app/forms';\n  import { superForm } from 'sveltekit-superforms';\n  import { Button, Badge, Card, CardHeader, CardTitle, CardDescription, CardContent, Input, Label, Alert } from '@beeblock/svelar/ui';\n\n  let { data, form: actionData } = $props();\n  let members = $state<any[]>([]);\n  let invitations = $state<any[]>([]);\n  let showInviteForm = $state(false);\n  let alertMessage = $state('');\n  let alertType = $state<'success' | 'error'>('success');\n\n  // svelte-ignore state_referenced_locally\n  const {\n    form: inviteForm,\n    errors: inviteErrors,\n    enhance: enhanceInvite,\n    delayed: inviting,\n  } = superForm(data.inviteForm, {\n    resetForm: true,\n  });\n\n  // svelte-ignore state_referenced_locally\n  const {\n    form: teamForm,\n    errors: teamErrors,\n    enhance: enhanceUpdateTeam,\n    delayed: updatingTeam,\n  } = superForm(data.updateTeamForm);\n\n  $effect(() => {\n    members = data.members;\n    invitations = data.invitations;\n    if (data.team) {\n      $inviteForm.teamId = data.team.id;\n      $teamForm.teamId = data.team.id;\n      $teamForm.name = data.team.name ?? '';\n    }\n  });\n\n  $effect(() => {\n    if (actionData?.invited) { alertMessage = 'Invitation sent to ' + actionData.invited; alertType = 'success'; showInviteForm = false; }\n    if (actionData?.removed) { alertMessage = 'Member removed'; alertType = 'success'; }\n    if (actionData?.cancelled) { alertMessage = 'Invitation cancelled'; alertType = 'success'; }\n    if (actionData?.updated) { alertMessage = 'Team updated'; alertType = 'success'; }\n    if (actionData?.error) { alertMessage = actionData.error; alertType = 'error'; }\n  });\n</script>\n\n<svelte:head>\n  <title>Team</title>\n</svelte:head>\n\n<div class=\"space-y-8\">\n  <div>\n    <h1 class=\"text-3xl font-bold text-foreground\">Team</h1>\n    <p class=\"text-muted-foreground mt-1\">Manage your team members and invitations</p>\n  </div>\n\n  {#if alertMessage}\n    <Alert variant={alertType === 'error' ? 'destructive' : 'default'}>\n      <span class=\"text-sm\">{alertMessage}</span>\n    </Alert>\n  {/if}\n\n  {#if data.team}\n    <Card>\n      <CardHeader><CardTitle>Team Info</CardTitle></CardHeader>\n      <CardContent>\n        <form method=\"POST\" action=\"?/updateTeam\" {@attach fromAction(enhanceUpdateTeam)} novalidate class=\"space-y-4\">\n          <input type=\"hidden\" name=\"teamId\" bind:value={$teamForm.teamId} />\n          <div>\n            <Label for=\"teamName\">Team Name</Label>\n            <div class=\"flex gap-2 mt-2\">\n              <Input\n                id=\"teamName\"\n                name=\"name\"\n                bind:value={$teamForm.name}\n                aria-invalid={$teamErrors.name ? 'true' : undefined}\n                disabled={$updatingTeam}\n                class=\"flex-1\"\n              />\n              <Button type=\"submit\" disabled={$updatingTeam}>{$updatingTeam ? 'Saving...' : 'Save'}</Button>\n            </div>\n            {#if $teamErrors.name}<p class=\"mt-1 text-xs text-red-600\">{$teamErrors.name[0]}</p>{/if}\n          </div>\n        </form>\n      </CardContent>\n    </Card>\n\n    <Card>\n      <CardHeader>\n        <CardTitle>Invite Member</CardTitle>\n        <CardDescription>Invite someone to join your team</CardDescription>\n      </CardHeader>\n      <CardContent>\n        {#if showInviteForm}\n          <form method=\"POST\" action=\"?/invite\" {@attach fromAction(enhanceInvite)} novalidate class=\"space-y-4\">\n            <input type=\"hidden\" name=\"teamId\" bind:value={$inviteForm.teamId} />\n            <div>\n              <Label for=\"email\">Email</Label>\n              <Input\n                id=\"email\"\n                name=\"email\"\n                type=\"email\"\n                placeholder=\"member@example.com\"\n                bind:value={$inviteForm.email}\n                aria-invalid={$inviteErrors.email ? 'true' : undefined}\n                disabled={$inviting}\n                class=\"mt-2\"\n              />\n              {#if $inviteErrors.email}<p class=\"mt-1 text-xs text-red-600\">{$inviteErrors.email[0]}</p>{/if}\n            </div>\n            <div>\n              <Label for=\"role\">Role</Label>\n              <select\n                id=\"role\"\n                name=\"role\"\n                bind:value={$inviteForm.role}\n                disabled={$inviting}\n                class=\"mt-2 w-full px-3 py-2 border border-border rounded-md text-sm\"\n              >\n                <option value=\"member\">Member</option>\n                <option value=\"admin\">Admin</option>\n              </select>\n            </div>\n            <div class=\"flex gap-2\">\n              <Button type=\"submit\" disabled={$inviting}>{$inviting ? 'Sending...' : 'Send Invite'}</Button>\n              <Button type=\"button\" variant=\"outline\" disabled={$inviting} onclick={() => (showInviteForm = false)}>Cancel</Button>\n            </div>\n          </form>\n        {:else}\n          <Button onclick={() => (showInviteForm = true)}>Invite Member</Button>\n        {/if}\n      </CardContent>\n    </Card>\n\n    <Card>\n      <CardHeader>\n        <CardTitle>Members</CardTitle>\n        <CardDescription>{members.length} member(s)</CardDescription>\n      </CardHeader>\n      <CardContent>\n        {#if members.length > 0}\n          <div class=\"space-y-3\">\n            {#each members as member (member.id)}\n              <div class=\"flex items-center justify-between p-3 border border-border rounded-lg\">\n                <div>\n                  <p class=\"font-medium text-foreground\">\n                    {member.userId == data.user.id ? data.user.name + ' (you)' : 'User #' + member.userId}\n                  </p>\n                  <p class=\"text-xs text-muted-foreground\">Joined {new Date(member.joinedAt).toLocaleDateString()}</p>\n                </div>\n                <div class=\"flex items-center gap-2\">\n                  <Badge variant={member.role === 'owner' ? 'destructive' : 'default'}>\n                    {member.role.charAt(0).toUpperCase() + member.role.slice(1)}\n                  </Badge>\n                  {#if member.role !== 'owner' && member.userId != data.user.id}\n                    <form method=\"POST\" action=\"?/removeMember\" {@attach fromAction(enhance)} novalidate>\n                      <input type=\"hidden\" name=\"teamId\" value={data.team.id} />\n                      <input type=\"hidden\" name=\"userId\" value={member.userId} />\n                      <Button size=\"sm\" variant=\"destructive\" type=\"submit\"\n                        onclick={(e) => { if (!confirm('Remove this member?')) e.preventDefault(); }}>\n                        Remove\n                      </Button>\n                    </form>\n                  {/if}\n                </div>\n              </div>\n            {/each}\n          </div>\n        {:else}\n          <p class=\"text-sm text-muted-foreground text-center py-4\">No members yet</p>\n        {/if}\n      </CardContent>\n    </Card>\n\n    {#if invitations.length > 0}\n      <Card>\n        <CardHeader>\n          <CardTitle>Pending Invitations</CardTitle>\n          <CardDescription>{invitations.length} pending</CardDescription>\n        </CardHeader>\n        <CardContent>\n          <div class=\"space-y-2\">\n            {#each invitations as inv (inv.id)}\n              <div class=\"flex items-center justify-between p-3 border border-border rounded-lg bg-muted/50\">\n                <div>\n                  <p class=\"font-medium text-foreground\">{inv.email}</p>\n                  <p class=\"text-xs text-muted-foreground\">Expires {new Date(inv.expiresAt).toLocaleDateString()}</p>\n                </div>\n                <div class=\"flex items-center gap-2\">\n                  <Badge variant=\"secondary\">{inv.role}</Badge>\n                  <form method=\"POST\" action=\"?/cancelInvitation\" {@attach fromAction(enhance)} novalidate>\n                    <input type=\"hidden\" name=\"invitationId\" value={inv.id} />\n                    <Button size=\"sm\" variant=\"outline\" type=\"submit\">Cancel</Button>\n                  </form>\n                </div>\n              </div>\n            {/each}\n          </div>\n        </CardContent>\n      </Card>\n    {/if}\n  {:else}\n    <Card>\n      <CardContent class=\"pt-8 text-center\">\n        <p class=\"text-muted-foreground\">Could not load team data. Try refreshing the page.</p>\n      </CardContent>\n    </Card>\n  {/if}\n</div>\n";
 	}
 
 
@@ -5582,7 +5612,7 @@ export const POST = controller.handle('cancel');
   const providers = $derived(presentation.providers.filter((provider) => provider.available));
 </script>
 
-<main class="auth-frame" class:illustrated={!!presentation.brand.imageUrl} style:--auth-accent={presentation.brand.accentColor ?? '#206052'}>
+<main class={['auth-frame', { illustrated: !!presentation.brand.imageUrl }]} style:--auth-accent={presentation.brand.accentColor ?? '#206052'}>
   <section class="auth-content" aria-label="Authentication">
     <header>
       {#if presentation.brand.logoUrl}<img class="logo" src={presentation.brand.logoUrl} alt={presentation.brand.logoAlt ?? presentation.brand.name} />{/if}
@@ -7385,6 +7415,7 @@ export const ${operation === 'preview' ? 'GET' : 'POST'} = controller.handle('${
 
 	static invitationPageSvelte(): string {
 		return `<script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { superForm } from 'sveltekit-superforms';
   import { zod4Client } from 'sveltekit-superforms/adapters';
   import { invitationSchema } from '$lib/modules/team/invitation.schema.js';
@@ -7425,7 +7456,7 @@ export const ${operation === 'preview' ? 'GET' : 'POST'} = controller.handle('${
   {#if feedback}<p role={view.state === 'pending' || view.state === 'accepted' || view.state === 'declined' ? 'status' : 'alert'} class="text-sm break-words">{feedback}</p>{/if}
   {#if view.state === 'authentication_required' && view.loginPath}<a href={view.loginPath} class="text-sm font-medium underline">Sign in</a>{/if}
   {#if view.state === 'pending'}
-    <form method="POST" action="?/accept" use:enhance novalidate class="space-y-3">
+    <form method="POST" action="?/accept" {@attach fromAction(enhance)} novalidate class="space-y-3">
       <input type="hidden" name="token" bind:value={$form.token}/>
       {#if $errors.token}<p class="text-sm text-destructive" role="alert">{$errors.token[0]}</p>{/if}
       <div class="flex flex-wrap gap-3">

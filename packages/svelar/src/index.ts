@@ -13,6 +13,7 @@ export type { GlobalScope, GlobalScopeQuery, ScopeValue } from './orm/QueryBuild
 export { HasOne, HasMany, BelongsTo, BelongsToMany } from './orm/Relationship.js';
 
 // Database
+export { databaseConfig } from './database/DatabaseConfig.js';
 export {
   Connection,
   normalizeDatabaseDriver,

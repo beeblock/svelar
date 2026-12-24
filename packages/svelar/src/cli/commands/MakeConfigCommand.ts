@@ -25,38 +25,10 @@ export default {
   locale: 'en',
 };
 `,
-    database: `import { env } from '@beeblock/svelar/config';
+    database: `import { databaseConfig } from '@beeblock/svelar/database';
 
 export default {
-  default: env('DB_DRIVER', 'sqlite'),
-
-  connections: {
-    sqlite: {
-      driver: 'sqlite' as const,
-      filename: env('DB_PATH', 'database.db'),
-    },
-
-    postgres: {
-      driver: 'postgres' as const,
-      url: env('DATABASE_URL', ''),
-      host: env('DB_HOST', 'localhost'),
-      port: env<number>('DB_PORT', 5432),
-      database: env('DB_NAME', 'svelar_db'),
-      user: env('DB_USER', 'postgres'),
-      password: env('DB_PASSWORD', ''),
-      prepare: env<boolean>('DB_PREPARE', env('DB_HOST', 'localhost') !== 'pgbouncer'),
-    },
-
-    mysql: {
-      driver: 'mysql' as const,
-      url: env('DATABASE_URL', ''),
-      host: env('DB_HOST', 'localhost'),
-      port: env<number>('DB_PORT', 3306),
-      database: env('DB_NAME', 'svelar_db'),
-      user: env('DB_USER', 'root'),
-      password: env('DB_PASSWORD', ''),
-    },
-  },
+  ...databaseConfig(),
 
   migrations: {
     table: 'migrations',

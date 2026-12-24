@@ -370,6 +370,7 @@ describe('opt-in SvelteKit 3 plan/apply', () => {
     expected.dependencies['sveltekit-superforms'] = '^3.1.0';
     expected.dependencies.formsnap = '^2.1.0';
     expected.scripts['ui:install'] = before.scripts['ui:install']
+      .replace('shadcn-svelte@latest', 'shadcn-svelte@1.8.2')
       .replace('formsnap@^2.0.1', 'formsnap@^2.1.0')
       .replace('sveltekit-superforms@^2.31.0', 'sveltekit-superforms@^3.1.0') + ' && svelte-kit sync';
     expected.imports = { '#lib': './src/lib/index.js', '#lib/*': './src/lib/*' };
@@ -411,6 +412,7 @@ describe('opt-in SvelteKit 3 plan/apply', () => {
     expect(read('package.json')).toBe(original);
     const migrated = JSON.parse(plan.edits.find((edit) => edit.path === 'package.json')!.updated!.toString());
     expect(migrated.scripts).toEqual({ ...pkg.scripts, 'ui:install': pkg.scripts['ui:install']
+      .replace('shadcn-svelte@latest', 'shadcn-svelte@1.8.2')
       .replace('formsnap@^2.0.1', 'formsnap@^2.1.0')
       .replace('sveltekit-superforms@^2.31.0', 'sveltekit-superforms@^3.1.0') + ' && svelte-kit sync' });
     expect(migrated.scripts['ui:install'].split(' && ')).toHaveLength(3);

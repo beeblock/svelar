@@ -143,33 +143,27 @@ export abstract class Command {
       try {
         const raw = readFileSync(configPath, 'utf-8');
         const config = JSON.parse(raw);
-        Connection.configure(config);
-        this.info(`Database configured from svelar.database.json`);
-        return;
-      } catch (err: any) {
-        this.warn(`Failed to parse svelar.database.json: ${String(err?.message ?? err)}`);
+        if (!config || typeof config !== 'object' || Array.isArray(config)) throw new TypeError('Expected a database settings object.');
+        // A migrations-only file does not supply a connection.
+        if ('default' in config || 'connections' in config) {
+          if (typeof config.default !== 'string' || !config.default || !config.connections || Array.isArray(config.connections)) {
+            throw new TypeError('Expected default and connections.');
+          }
+          Connection.configure(config);
+          Connection.getDriver();
+          this.info('Database configured from svelar.database.json');
+          return;
+        }
+      } catch (cause) {
+        throw new Error('Invalid svelar.database.json. Refusing to fall back to another database.', { cause });
       }
     }
 
-    // Default: SQLite
+    const { databaseConfig } = await import('../database/DatabaseConfig.js');
     const driver = normalizeDatabaseDriver(process.env.DB_DRIVER ?? 'sqlite');
-    const dbPath = process.env.DB_PATH ?? 'database.db';
-
-    Connection.configure({
-      default: driver as any,
-      connections: {
-        [driver]: {
-          driver: driver as any,
-          filename: dbPath,
-          host: process.env.DB_HOST,
-          port: process.env.DB_PORT ? parseInt(process.env.DB_PORT) : undefined,
-          database: process.env.DB_NAME,
-          user: process.env.DB_USER,
-          password: process.env.DB_PASSWORD,
-        },
-      },
-    });
-    this.info(`Using ${driver} database${driver === 'sqlite' ? `: ${dbPath}` : ''}`);
+    const defaults = databaseConfig({ default: driver });
+    Connection.configure(defaults);
+    this.info(`Using ${driver} database${driver === 'sqlite' ? `: ${defaults.connections.sqlite.filename}` : ''}`);
   }
 
   protected async importUserModule(modulePath: string): Promise<any> {

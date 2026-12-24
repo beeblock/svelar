@@ -7,35 +7,9 @@ Learn how to work with databases in Svelar, including migrations, seeders, schem
 Database configuration happens in `src/app.ts`:
 
 ```typescript
-import { Connection } from '@beeblock/svelar/database';
+import { Connection, databaseConfig } from '@beeblock/svelar/database';
 
-Connection.configure({
-  default: process.env.DB_DRIVER ?? 'sqlite',
-  connections: {
-    sqlite: {
-      driver: 'sqlite',
-      filename: process.env.DB_PATH ?? 'database.db',
-    },
-    postgres: {
-      driver: 'postgres',
-      url: process.env.DATABASE_URL,
-      host: process.env.DB_HOST ?? 'localhost',
-      port: Number(process.env.DB_PORT ?? 5432),
-      database: process.env.DB_NAME ?? 'svelar_db',
-      user: process.env.DB_USER ?? 'postgres',
-      password: process.env.DB_PASSWORD ?? '',
-    },
-    mysql: {
-      driver: 'mysql',
-      url: process.env.DATABASE_URL,
-      host: process.env.DB_HOST ?? 'localhost',
-      port: Number(process.env.DB_PORT ?? 3306),
-      database: process.env.DB_NAME ?? 'svelar_db',
-      user: process.env.DB_USER ?? 'root',
-      password: process.env.DB_PASSWORD ?? '',
-    },
-  },
-});
+Connection.configure(databaseConfig());
 
 export { Connection };
 ```
@@ -286,7 +260,7 @@ table.integer('category_id')
 
 ## Seeders
 
-Seeders populate your database with demo or test data.
+New apps separate `CatalogSeeder` (the permission catalog and role definitions) from `DemoSeeder` (local users and posts). `DatabaseSeeder` selects demo data only when `APP_ENV` or `NODE_ENV` explicitly indicates local development or testing and neither indicates a different environment. The generated local `.env` sets `APP_ENV=local`. Set `APP_ENV=production` on servers. Missing or conflicting settings do not provision demo accounts. Existing app-owned seeders are not rewritten: review them before seeding a production database.
 
 ### Creating a Seeder
 

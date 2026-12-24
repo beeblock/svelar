@@ -8,6 +8,7 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type * as TypeScript from 'typescript';
 import type * as SvelteCompiler from 'svelte/compiler';
+import { UI_INSTALL_PREFIX } from './UiInstall.js';
 
 type Ts = typeof TypeScript;
 type Token = { start: number; end: number; text: string };
@@ -23,14 +24,14 @@ const OPTIONAL_PACKAGES = new Set(['sveltekit-superforms', '@sveltejs/adapter-no
 const NODE_RANGE = '^22.17.0 || ^24.0.0 || >=26.0.0';
 const RUNED_OVERRIDE = 'runed@>=0.35.1 <0.38.0';
 const RUNED_TARGET = '^0.38.0';
-const UI_INSTALL_PREFIX = 'npm exec --package shadcn-svelte@latest -- shadcn-svelte add --all --yes && npm install --save-prod ';
+const LEGACY_UI_PREFIX = 'npm exec --package shadcn-svelte@latest -- shadcn-svelte add --all --yes && npm install --save-prod ';
 const LEGACY_UI_PACKAGES = [
   ['@internationalized/date', '^3.12.4'], ['bits-ui', '^2.19.5'], ['embla-carousel-svelte', '^8.6.0'],
   ['formsnap', '^2.0.1'], ['layerchart', '^2.8.0'], ['mode-watcher', '^1.1.0'], ['paneforge', '^1.0.2'],
   ['svelte-sonner', '^1.2.1'], ['sveltekit-superforms', '^2.31.0'], ['tailwind-variants', '^3.3.1'],
   ['typebox', '^1.3.37'], ['vaul-svelte', '^1.0.0-next.7'], ['zod-v3-to-json-schema', '^4.0.0'],
 ] as const;
-const LEGACY_UI_SCRIPT = UI_INSTALL_PREFIX + LEGACY_UI_PACKAGES.map(([name, range]) => `${name}@${range}`).join(' ');
+const LEGACY_UI_SCRIPT = LEGACY_UI_PREFIX + LEGACY_UI_PACKAGES.map(([name, range]) => `${name}@${range}`).join(' ');
 const UPDATED_UI_SCRIPT = UI_INSTALL_PREFIX + LEGACY_UI_PACKAGES.map(([name, range]) =>
   `${name}@${name === 'formsnap' || name === 'sveltekit-superforms' ? VERSIONS[name] : range}`,
 ).join(' ') + ' && svelte-kit sync';

@@ -21,6 +21,8 @@ npm run dev
 
 That's it. The CLI scaffolds a complete SvelteKit + Svelar project, installs dependencies, and you're ready to go. Use `npx @beeblock/svelar new` when npm needs to fetch the package for a new app. Inside a generated app, `@beeblock/svelar` installs the `svelar` binary, so project-local commands can use `npx svelar ...`.
 
+The installer stops at the first failed step and prints the remaining commands. Run them from the created directory after correcting the error. `npm run ui:install` pins the shadcn-svelte CLI to `1.8.2`; the remote component catalog can still change.
+
 ### What's Scaffolded
 
 - **SvelteKit 3** with Vite 8, TypeScript 6 and Superforms 3
@@ -159,7 +161,7 @@ DB_PATH=database.db
 
 **MySQL authentication:** With Svelar 0.8.2 and `mysql2` 3.27, if a connection reports `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, supply the server's trusted public key in PEM format through `DB_MYSQL_SERVER_PUBLIC_KEY`. Obtain it from the database administrator, not from the failing connection. In existing apps, add `serverPublicKey: process.env.DB_MYSQL_SERVER_PUBLIC_KEY` to the MySQL connection configuration after upgrading core. This authenticates the password exchange; it does not encrypt the entire connection. The URL cannot provide the key or enable automatic key retrieval.
 
-**Before migrating an existing database:** Check the effective connection in `src/app.ts`. Generated MySQL settings include explicit defaults that can override the host, port, database and credentials from `DATABASE_URL`. Use the individual `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` values, or remove those explicit fields when using a MySQL URL alone. For PostgreSQL through PgBouncer, set `DB_PREPARE=false` unless you have verified protocol-level prepared statement support. The default checks `DB_HOST`, not the hostname inside the URL.
+**Before migrating an existing database:** New apps use `databaseConfig(config.get('database'))`. A configured URL, or `DATABASE_URL` for the driver selected by `DB_DRIVER`, supplies the entire address and credentials. `DB_PREPARE` defaults to `false`, even for URL-only PostgreSQL connections. Enable it only for direct PostgreSQL or a verified compatible pool. Upgrading core does not rewrite `src/app.ts`. In older apps, review existing defaults that can override a MySQL URL and replace the generated connection block with the shared helper only after confirming your target database and named connections.
 
 ## Step 2: Create Your First Model & Migration
 
@@ -307,36 +309,10 @@ npm install @beeblock/svelar
 Then create `src/app.ts`:
 
 ```typescript
-import { Connection } from '@beeblock/svelar/database';
+import { Connection, databaseConfig } from '@beeblock/svelar/database';
 import { Hash } from '@beeblock/svelar/hashing';
 
-Connection.configure({
-  default: process.env.DB_DRIVER ?? 'sqlite',
-  connections: {
-    sqlite: {
-      driver: 'sqlite',
-      filename: process.env.DB_PATH ?? 'database.db',
-    },
-    postgres: {
-      driver: 'postgres',
-      url: process.env.DATABASE_URL,
-      host: process.env.DB_HOST ?? 'localhost',
-      port: Number(process.env.DB_PORT ?? 5432),
-      database: process.env.DB_NAME ?? 'svelar_db',
-      user: process.env.DB_USER ?? 'postgres',
-      password: process.env.DB_PASSWORD ?? '',
-    },
-    mysql: {
-      driver: 'mysql',
-      url: process.env.DATABASE_URL,
-      host: process.env.DB_HOST ?? 'localhost',
-      port: Number(process.env.DB_PORT ?? 3306),
-      database: process.env.DB_NAME ?? 'svelar_db',
-      user: process.env.DB_USER ?? 'root',
-      password: process.env.DB_PASSWORD ?? '',
-    },
-  },
-});
+Connection.configure(databaseConfig());
 
 Hash.configure({ driver: 'scrypt' });
 ```

@@ -1,3 +1,4 @@
+export { databaseConfig } from './DatabaseConfig.js';
 export {
   Connection,
   AfterCommitError,
