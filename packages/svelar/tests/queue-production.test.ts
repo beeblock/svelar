@@ -224,6 +224,69 @@ describe('Production queue database transport and replay', () => {
     expect(await Queue.work({ maxJobs: 1 })).toBe(1);
     expect(ProductionPayloadJob.observations[0].value).toBe('chain');
   });
+
+  it.each(['retrying', 'failed'] as const)('waits for a blocked chain member %s hook before continuing or recording failure', async (hook) => {
+    const events: string[] = [];
+    const failure = new Error('member failed');
+    let started!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const block = async () => { events.push(hook); started(); await gate; events.push('released'); };
+    class BlockingMember extends Job {
+      static definition = { name: 'production.blocking-' + hook };
+      maxAttempts = hook === 'retrying' ? 2 : 1;
+      retryDelay = 0;
+      async handle() {
+        events.push('handle-' + this.attempts);
+        if (this.attempts === 1) throw failure;
+      }
+      async retrying(attempt: number) { expect(attempt).toBe(1); await block(); }
+      async failed(error: Error) { expect(error).toBe(failure); await block(); }
+    }
+    Queue.configure({ default: 'database', connections: { database: { driver: 'database' } } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await Queue.chain([new BlockingMember(), new ProductionPayloadJob('next')]);
+    const work = Queue.work({ maxJobs: 1 });
+    try {
+      await Promise.race([entered, work]);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(events).toEqual(['handle-1', hook]);
+      expect(ProductionPayloadJob.observations).toEqual([]);
+      expect(await Queue.failed()).toEqual([]);
+      expect((await Queue.adapter().counts()).active).toBe(1);
+    } finally {
+      release();
+      await work;
+    }
+    if (hook === 'retrying') {
+      expect(await work).toBe(1);
+      expect(events).toEqual(['handle-1', hook, 'released', 'handle-2']);
+      expect(ProductionPayloadJob.observations.map(item => item.value)).toEqual(['next']);
+    } else {
+      expect(await work).toBe(0);
+      expect(events).toEqual(['handle-1', hook, 'released']);
+      expect(ProductionPayloadJob.observations).toEqual([]);
+      expect((await Queue.failed())[0].exception).toContain('Chain stopped: BlockingMember');
+    }
+  });
+
+  it.each([undefined, null, false, 0, ''])('stops a chain and records failure for a falsy rejection (%j)', async (reason) => {
+    const failed = vi.fn();
+    class RejectingMember extends Job {
+      static definition = { name: 'production.reject-' + typeof reason };
+      maxAttempts = 1;
+      async handle() { throw reason; }
+      failed(error: Error) { failed(error); }
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await Queue.chain([new RejectingMember(), new ProductionPayloadJob('never')]);
+    expect(await Queue.work({ maxJobs: 1 })).toBe(0);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+    expect(failed.mock.calls[0][0]).toHaveProperty('cause', reason);
+    expect(ProductionPayloadJob.observations).toEqual([]);
+    expect((await Queue.failed())[0].exception).toContain('Chain stopped: RejectingMember');
+  });
 });
 
 describe('Production queue CLI bounds', () => {

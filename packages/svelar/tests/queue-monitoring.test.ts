@@ -99,6 +99,38 @@ describe('Public queue monitoring adapters', () => {
     expect(await Queue.adapter().runtime()).toMatchObject({ locksComplete: false, expiredLocks: null, stalled: null });
   });
 
+  it.each(['recover', 'pop'])('leaves aged unknown reservations untouched during %s', async (path) => {
+    const adapter = Queue.adapter();
+    const old = Math.floor(Date.now() / 1000) - 86400;
+    const retryable = await Queue.dispatch(new MonitoredDatabaseJob('legacy-retryable'), { maxAttempts: 3 });
+    const final = await Queue.dispatch(new MonitoredDatabaseJob('legacy-final'), { maxAttempts: 1 });
+    const ids = [retryable, final];
+    const reservations = () => new QueryBuilder('svelar_jobs').whereIn('id', ids).orderBy('id').get();
+    await new QueryBuilder('svelar_jobs').whereIn('id', ids).update({
+      queue_connection: null, reserved_at: old, lease_expires_at: null, attempts: 1,
+    });
+    await new QueryBuilder('svelar_jobs').where('id', final).update({ reservation_token: 'original-owner' });
+    const before = await reservations();
+    expect(before).toHaveLength(2);
+
+    if (path === 'recover') {
+      expect(await adapter.recover()).toBe(0);
+    } else {
+      const ready = vi.fn(async () => {});
+      MonitoredDatabaseJob.actions.set('ready', ready);
+      await Queue.dispatch(new MonitoredDatabaseJob('ready'));
+      expect(await Queue.work({ maxJobs: 3 })).toBe(1);
+      expect(ready).toHaveBeenCalledOnce();
+    }
+
+    expect(await reservations()).toEqual(before);
+    expect(await adapter.deadLetters()).toEqual([]);
+    for (const id of ids) {
+      expect(await adapter.get(id)).toMatchObject({ status: 'active', stalledCount: 0, lock: { state: 'unknown' } });
+      expect((await adapter.timeline({ source: 'live', id })).map(event => event.event)).toEqual(['dispatched']);
+    }
+  });
+
   it('preserves TLS, ACL credentials, URL database zero and strict URL parsing for runtime and legacy monitoring', () => {
     expect(redisConnection({ url: 'rediss://worker%40app:p%40ss@redis.example:6380/0', db: 9 })).toEqual({
       host: 'redis.example', port: 6380, username: 'worker@app', password: 'p@ss', db: 0, tls: {},

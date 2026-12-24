@@ -745,16 +745,16 @@ class DatabaseDriver implements QueueDriverInterface {
   }
   async recover(queue: string): Promise<number> {
     const now = Date.now();
+    // A legacy reservation with no observed lease is not proof of expiry, regardless of age.
     const rows = await this.query().where('queue', queue).whereNotNull('reserved_at').whereNull('completed_at')
-      .whereNested(query => query.where('lease_expires_at', '<=', now).orWhereNested(nested => nested.whereNull('lease_expires_at')
-        .where('reserved_at', '<=', Math.floor((now - (this.config.leaseDurationMs ?? 30000)) / 1000))))
+      .where('lease_expires_at', '<=', now)
       .orderBy('reserved_at').limit(100).get();
     let recovered = 0;
     for (const row of rows) {
       await Connection.transaction(async () => {
-        const query = this.query().where('id', row.id).where('reserved_at', row.reserved_at);
+        const query = this.query().where('id', row.id).where('reserved_at', row.reserved_at)
+          .where('lease_expires_at', row.lease_expires_at);
         if (row.reservation_token == null) query.whereNull('reservation_token'); else query.where('reservation_token', row.reservation_token);
-        if (row.lease_expires_at == null) query.whereNull('lease_expires_at'); else query.where('lease_expires_at', row.lease_expires_at);
         const token = crypto.randomUUID();
         if (await query.update({ reservation_token: token, lease_expires_at: now + (this.config.leaseDurationMs ?? 30000) }) !== 1) return;
         const data = parseDatabaseJobPayload(row, this.table);
@@ -2129,7 +2129,7 @@ class ChainedJob extends Job {
 
   async handle(): Promise<void> {
     for (const job of this.remainingJobs) {
-      let lastError: Error | null = null;
+      let lastError: unknown;
       let succeeded = false;
 
       for (let attempt = 1; attempt <= job.maxAttempts; attempt++) {
@@ -2140,10 +2140,10 @@ class ChainedJob extends Job {
           succeeded = true;
           break;
         } catch (error) {
-          lastError = error as Error;
+          lastError = error;
 
           if (attempt < job.maxAttempts) {
-            job.retrying(attempt);
+            await job.retrying(attempt);
             // Wait before retrying
             if (job.retryDelay > 0) {
               await new Promise((r) => setTimeout(r, job.retryDelay * 1000));
@@ -2152,14 +2152,16 @@ class ChainedJob extends Job {
         }
       }
 
-      if (!succeeded && lastError) {
-        job.failed(lastError);
+      if (!succeeded) {
+        const failure = lastError instanceof Error ? lastError : new Error('Chain member rejected with a non-Error value.', { cause: lastError });
+        await job.failed(failure);
         throw new Error(
           `Chain stopped: ${job.constructor.name} failed after ${job.maxAttempts} attempt(s). ` +
           `Remaining jobs: [${this.remainingJobs
             .slice(this.remainingJobs.indexOf(job) + 1)
             .map((j) => j.constructor.name)
-            .join(', ')}]`
+            .join(', ')}]`,
+          { cause: failure }
         );
       }
     }
