@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -94,5 +94,109 @@ describe('Deployment fail-closed preflight', () => {
     await expect(new BlueGreenDeployment(directory, executor).deploy({ rollback: true })).rejects.toThrow('No previous retained release');
     expect(calls.some(args => args.includes('deploy:migrate') || args[0] === 'pull')).toBe(false);
     expect(runtimeChanged()).toBe(false);
+  });
+});
+
+describe('Retained blue/green releases', () => {
+  const images = { 'proof:a': imageId, 'proof:b': `sha256:${'b'.repeat(64)}`, 'proof:c': `sha256:${'c'.repeat(64)}` };
+  const file = (name: string) => join(directory, '.svelar/deployment', name);
+  const engine = () => new BlueGreenDeployment(directory, executor);
+  const promote = (image: string) => engine().deploy({ image, pull: false, compatibleMigrations: true });
+  let fail: string;
+  let starts: string[][];
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setTimerTickMode('nextTimerAsync');
+    fail = '';
+    starts = [];
+    executor = { async run(args) {
+      calls.push([...args]);
+      if (args.includes('config')) return JSON.stringify(config);
+      if (args.includes('ps')) return '[]';
+      if (args[0] === 'image') {
+        const id = images[args[2] as keyof typeof images] ?? args[2];
+        return JSON.stringify([{ Id: fail === 'inspect' ? images['proof:c'] : id }]);
+      }
+      if (args.includes('wget')) return JSON.stringify([{ dial: 'proof-blue-app:3000' }, { dial: 'proof-green-app:3000' }]);
+      if (args[0] !== 'compose' || args[2] === file('gateway.compose.json')) return '';
+      const plan = JSON.parse(await readFile(args[2], 'utf8'));
+      const ids = Object.keys(plan.services).map(name => plan.services[name].image);
+      if (args.includes('up')) starts.push(ids);
+      if (ids.includes(images['proof:c'])) {
+        if (args.includes('deploy:migrate') && fail === (args.includes('--check') ? 'check' : 'migrate')) throw new Error(fail);
+        if (args.includes('up') && fail === 'up') throw new Error(fail);
+        if (args.at(-1)?.includes('proof-gateway:3000/api/health') && fail === 'gateway') throw new Error(fail);
+      }
+      return '';
+    } };
+    await promote('proof:a');
+    await promote('proof:b');
+    calls.length = 0;
+    starts.length = 0;
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each(['check', 'migrate', 'up', 'gateway'])('rolls B back to the exact A plan after C fails at %s', async stage => {
+    const blue = file('blue.compose.json');
+    const original = (await readFile(blue, 'utf8')) + '\n';
+    await writeFile(blue, original);
+    const before = await readFile(file('state.json'), 'utf8');
+    config.services.app.environment.APP_KEY = 'rotated-for-c';
+    fail = stage;
+    await expect(promote('proof:c')).rejects.toThrow(stage);
+    expect(await readFile(file('state.json'), 'utf8')).toBe(before);
+    expect(JSON.parse(await readFile(file('traffic/traffic.json'), 'utf8')).slots).toEqual(['green']);
+    if (stage === 'check' || stage === 'migrate') expect(runtimeChanged()).toBe(false);
+    await expect(stat(file('pending.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+
+    calls.length = 0;
+    starts.length = 0;
+    const rolledBack = await engine().deploy({ rollback: true });
+    expect(rolledBack.active).toBe('blue');
+    expect(rolledBack.releases.blue).toEqual({ image: 'proof:a', imageId });
+    expect(starts).toEqual([[imageId, imageId, imageId]]);
+    expect(await readFile(blue, 'utf8')).toBe(original);
+    expect(calls).toContainEqual(['image', 'inspect', imageId]);
+    expect(calls.some(args => args.includes('deploy:migrate') || args[0] === 'pull')).toBe(false);
+  });
+
+  it('retires the saved A plan on commit and can roll back from C to B and back to C', async () => {
+    await promote('proof:c');
+    await expect(stat(file('blue.retained.compose.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await engine().deploy({ rollback: true })).active).toBe('green');
+    expect((await engine().deploy({ rollback: true })).active).toBe('blue');
+    expect(starts).toEqual(['proof:c', 'proof:b', 'proof:c'].map(tag => Array(3).fill(images[tag as keyof typeof images])));
+  });
+
+  it('keeps the journal and exact retained plan if stopping the failed candidate fails', async () => {
+    const original = await readFile(file('blue.compose.json'));
+    const run = executor.run;
+    executor.run = async args => {
+      if (args.includes('stop')) throw new Error('Cannot stop C');
+      return run(args);
+    };
+    fail = 'up';
+    await expect(promote('proof:c')).rejects.toThrow('cleanup requires operator reconciliation');
+    const journal = JSON.parse(await readFile(file('pending.json'), 'utf8'));
+    expect(journal).toMatchObject({ previous: 'green', candidate: 'blue', backup: 'blue.retained.compose.json' });
+    expect(await readFile(file(journal.backup))).toEqual(original);
+    await expect(engine().deploy({ rollback: true })).rejects.toThrow('unfinished deployment journal');
+    expect(starts).toHaveLength(1);
+  });
+
+  it.each(['app_blue', 'worker_blue', 'scheduler_blue', 'missing', 'extra', 'inspect'])('rejects rollback image drift in %s before startup', async target => {
+    if (target === 'inspect') fail = 'inspect';
+    else {
+      const path = file('blue.compose.json');
+      const plan = JSON.parse(await readFile(path, 'utf8'));
+      if (target === 'missing') delete plan.services.worker_blue;
+      else if (target === 'extra') plan.services.other_blue = { image: images['proof:c'] };
+      else plan.services[target].image = images['proof:c'];
+      await writeFile(path, JSON.stringify(plan));
+    }
+    await expect(engine().deploy({ rollback: true })).rejects.toThrow(/image/i);
+    expect(runtimeChanged()).toBe(false);
+    await expect(stat(file('pending.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

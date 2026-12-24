@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { mkdir, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { constants, copyFile, mkdir, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { hostname } from 'node:os';
 
 const execute = promisify(execFile);
+const immutableId = /^sha256:[0-9a-f]{64}$/;
 type Slot = 'blue' | 'green';
 interface Release { image: string; imageId: string; }
 interface State { version: 1; active: Slot | null; releases: Partial<Record<Slot, Release>>; }
@@ -119,6 +120,17 @@ export class BlueGreenDeployment {
   private async stop(slot: Slot): Promise<void> {
     await this.compose(this.file(slot), ['stop', '--timeout', String(this.settings.drainTimeout)], (this.settings.drainTimeout + 15) * 1000);
   }
+  private async verifyRollback(slot: Slot, release: Release): Promise<void> {
+    const plan = await this.json(this.file(slot));
+    const services = this.settings.runtimeServices.map(name => this.service(slot, name));
+    if (typeof release.imageId !== 'string' || !immutableId.test(release.imageId) ||
+      plan?.name !== `${this.project}-${slot}` || Object.keys(plan.services ?? {}).length !== services.length ||
+      services.some(name => plan.services[name]?.image !== release.imageId)) {
+      throw new Error('The retained Compose plan does not match the saved slot and immutable release image ID. Reconcile it before rollback.');
+    }
+    const [inspected] = JSON.parse(await this.executor.run(['image', 'inspect', release.imageId]));
+    if (inspected?.Id !== release.imageId) throw new Error('The retained local image does not match the saved release image ID.');
+  }
   private async prepare(): Promise<void> {
     this.settings = manifest(await this.json(join(this.cwd, 'svelar.deploy.json')));
     const base = ['compose', '--project-directory', this.cwd, '-f', join(this.cwd, 'docker-compose.yml'), '-f', join(this.cwd, 'docker-compose.prod.yml')];
@@ -212,40 +224,59 @@ export class BlueGreenDeployment {
           traffic.slots?.length !== 1 || traffic.slots[0] !== previous) throw new Error('Gateway eligibility and the saved release disagree; operator reconciliation is required.');
       }
       let release = state.releases[slot];
-      if (options.rollback) { if (!previous || !release) throw new Error('No previous retained release is available for rollback.'); }
-      else {
+      if (options.rollback) {
+        if (!previous || !release) throw new Error('No previous retained release is available for rollback.');
+        await this.verifyRollback(slot, release);
+      } else {
         if (options.pull !== false) await this.executor.run(['pull', options.image!], 300000);
         const [inspected] = JSON.parse(await this.executor.run(['image', 'inspect', options.image!]));
-        if (!/^sha256:[0-9a-f]{64}$/.test(inspected?.Id)) throw new Error('The release image did not resolve to an immutable local image ID.');
+        if (typeof inspected?.Id !== 'string' || !immutableId.test(inspected.Id)) throw new Error('The release image did not resolve to an immutable local image ID.');
         release = { image: options.image!, imageId: inspected.Id };
-        await this.write(this.file(slot), this.runtime(slot, release));
-        if (options.migrate !== false) {
-          await this.compose(this.file(slot), ['run', '--rm', '--no-deps', this.service(slot), 'npx', 'svelar', 'deploy:migrate', '--check']);
-          await this.compose(this.file(slot), ['run', '--rm', '--no-deps', this.service(slot), 'npx', 'svelar', 'deploy:migrate']);
-        }
       }
-      await this.write(journal, { previous, candidate: slot, release });
-      let switched = false; let committed = false;
+      const backup = !options.rollback && state.releases[slot] ? `${slot}.retained.compose.json` : undefined;
+      await this.write(journal, { previous, candidate: slot, release, backup });
+      let savedPlan: string | undefined;
+      let starting = false; let switched = false; let committed = false;
       try {
-        await this.compose(this.file(slot), ['up', '-d', '--no-build', '--wait', '--wait-timeout', String(this.settings.readinessTimeout)], (this.settings.readinessTimeout + 15) * 1000);
+        if (!options.rollback) {
+          // The inactive slot is still the rollback target until state.json commits.
+          if (backup) {
+            const path = join(this.directory, backup);
+            await copyFile(this.file(slot), path, constants.COPYFILE_EXCL);
+            savedPlan = path;
+          }
+          await this.write(this.file(slot), this.runtime(slot, release));
+          if (options.migrate !== false) {
+            await this.compose(this.file(slot), ['run', '--rm', '--no-deps', this.service(slot), 'npx', 'svelar', 'deploy:migrate', '--check']);
+            await this.compose(this.file(slot), ['run', '--rm', '--no-deps', this.service(slot), 'npx', 'svelar', 'deploy:migrate']);
+          }
+        }
+        starting = true;
+        await this.compose(this.file(slot), ['up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', String(this.settings.readinessTimeout)], (this.settings.readinessTimeout + 15) * 1000);
         await this.ready(slot); await this.probe(slot, this.settings.smokePath); await this.trafficIdentity(slot);
         if (!previous) {
           await this.eligible([slot]); await this.gatewayPlan(); await this.gateway(['up', '-d', '--no-build']);
         }
         switched = true; await this.switch(slot, previous);
         await this.gatewaySmoke(slot, !previous);
-        const next: State = { version: 1, active: slot, releases: { ...state.releases, [slot]: release! } };
+        const next: State = { version: 1, active: slot, releases: { ...state.releases, [slot]: release } };
         await this.write(statePath, next);
         committed = true;
         if (previous) await this.stop(previous);
-        await unlink(journal); this.log(`Release ${release!.image} is active in ${slot}.`); return next;
+        if (savedPlan) await unlink(savedPlan);
+        await unlink(journal); this.log(`Release ${release.image} is active in ${slot}.`); return next;
       } catch (error) {
         if (committed) throw new DeploymentDrainError(slot, error);
         if (switched && previous) {
           try { await this.switch(previous, slot); await this.gatewaySmoke(previous); await this.write(statePath, state); }
           catch (rollbackError) { throw new AggregateError([error, rollbackError], 'Deployment failed and automatic route restoration failed; both runtimes are retained for operator recovery.'); }
         }
-        try { await this.stop(slot); if (!previous && switched) await this.gateway(['stop']); await unlink(journal); }
+        try {
+          if (starting) await this.stop(slot);
+          if (!previous && switched) await this.gateway(['stop']);
+          if (savedPlan) await rename(savedPlan, this.file(slot));
+          await unlink(journal);
+        }
         catch (cleanupError) { throw new AggregateError([error, cleanupError], 'Deployment failed and cleanup requires operator reconciliation.'); }
         throw error;
       }
