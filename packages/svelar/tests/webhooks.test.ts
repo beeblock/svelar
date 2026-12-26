@@ -6,6 +6,15 @@ import { Connection } from '../src/database/Connection';
 import { CreateWebhookDeliveriesTable, CreateWebhookInboxEntriesTable, CreateWebhooksTable, ScopeWebhookInboxIdempotency } from '../src/database/CoreMigrations';
 import { WebhookInbox, WebhookSignatureError, Webhooks } from '../src/webhooks';
 
+// Network behavior is covered against a real server in webhook-delivery-network.test.ts.
+vi.mock('../src/webhooks/Delivery', async (original) => ({
+  ...await original<typeof import('../src/webhooks/Delivery')>(),
+  postWebhook: async (url: string, { headers, body }: { headers: Record<string, string>; body: string }) => {
+    const response = await fetch(url, { method: 'POST', headers, body });
+    return { status: response.status, body: await response.text() };
+  },
+}));
+
 let tempRoot: string | null = null;
 const originalFetch = globalThis.fetch;
 let eventSequence = 0;

@@ -39,6 +39,8 @@ import {
   OriginMiddleware,
   RateLimitMiddleware,
   ThrottleMiddleware,
+  routedPathname,
+  setDefaultTrustedProxy,
 } from '../middleware/Middleware.js';
 import { uuidv7 } from '../support/uuid.js';
 import { Application } from '../container/Application.js';
@@ -105,6 +107,17 @@ export interface SvelarAppConfig {
 
   /** Trusted proxies allowed to supply X-Forwarded-For. Defaults to false. */
   trustedProxy?: TrustedProxy;
+
+  /**
+   * Browser route prefixes that require a signed-in user, e.g. ['/dashboard', '/admin'].
+   * Runs before every page load, data request and form action. A guard in +layout.server.ts does not:
+   * actions skip layout loads and SvelteKit runs page loads in parallel with them.
+   * API keys are refused; expose an API route for them instead.
+   */
+  authenticatedRoutes?: string[];
+
+  /** Where `authenticatedRoutes` sends signed-out visitors (default: '/login'). */
+  loginPath?: string;
 
   /** CSRF: paths to protect (default: ['/api/']) */
   csrfPaths?: string[];
@@ -199,6 +212,8 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
     rateLimitStore = 'memory',
     rateLimitCacheStore,
     trustedProxy = false,
+    authenticatedRoutes = [],
+    loginPath = '/login',
     csrfPaths = ['/api/'],
     csrfExcludePaths = ['/api/webhooks/incoming/'],
     csrfExcludeExactPaths = ['/api/internal/broadcast'],
@@ -217,6 +232,12 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
   if (authExcludePaths.some((path) => typeof path !== 'string' || !path.startsWith('/') || path === '/' || /[?#]/.test(path))) {
     throw new TypeError('authExcludePaths must contain explicit application paths, never the root path.');
   }
+
+  if (authenticatedRoutes.some((path) => typeof path !== 'string' || !/^\/[^?#]+$/.test(path))) {
+    throw new TypeError('authenticatedRoutes must contain application paths below the root path.');
+  }
+  if (authenticatedRoutes.length && !auth) throw new TypeError('authenticatedRoutes requires an auth manager.');
+  setDefaultTrustedProxy(trustedProxy);
 
   // Build default middleware stack
   const defaultMiddleware: Array<Middleware | MiddlewareHandler> = [
@@ -245,7 +266,7 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
   if (auth) {
     const authentication = new AuthenticateMiddleware(auth);
     defaultMiddleware.push(async (ctx, next) => {
-      const pathname = ctx.event.url.pathname;
+      const pathname = routedPathname(ctx.event);
       const independent = authExcludePaths.some((path) => path.endsWith('/')
         ? pathname.startsWith(path)
         : pathname === path || pathname.startsWith(`${path}/`));
@@ -263,6 +284,8 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
 
   // Only verified credential authentication can exempt an API call from browser protections.
   defaultMiddleware.push(new OriginMiddleware(), new CsrfMiddleware({ onlyPaths: csrfPaths, excludePaths: csrfExcludePaths, excludeExactPaths: csrfExcludeExactPaths }));
+
+  if (authenticatedRoutes.length) defaultMiddleware.push(requireSignedIn(authenticatedRoutes, loginPath));
 
   // Add any extra middleware
   defaultMiddleware.push(...(extraMiddleware as any[]));
@@ -334,6 +357,23 @@ export function createSvelarApp(appConfig: SvelarAppConfig = {}) {
   };
 }
 
+function requireSignedIn(routes: string[], loginPath: string): MiddlewareHandler {
+  const prefixes = routes.map((path) => path.replace(/\/+$/, ''));
+  const covers = (path: string) => prefixes.some((prefix) => path === prefix || path.startsWith(prefix + '/'));
+  return async ({ event }, next) => {
+    // The matched route also covers rerouted URLs; layout groups are not part of the public path.
+    const route = typeof event.route?.id === 'string' ? event.route.id.replace(/\/\([^/]+\)/g, '') : '';
+    if (!covers(route) && !covers(routedPathname(event))) return next();
+    if (event.locals.apiKey) return Response.json({ message: 'API keys cannot access this route.' }, { status: 403 });
+    if (event.locals.user) return next();
+    // use:enhance submissions expect a serialized action result, not an HTTP redirect.
+    if (event.request.headers.get('x-sveltekit-action') === 'true') {
+      return Response.json({ type: 'redirect', status: 303, location: loginPath });
+    }
+    return new Response(null, { status: event.request.method === 'GET' || event.request.method === 'HEAD' ? 302 : 303, headers: { Location: loginPath } });
+  };
+}
+
 // ── createSvelarHooks (Advanced API) ──────────────────────
 
 /**
@@ -392,11 +432,13 @@ function buildSvelarHooks(hookConfig: SvelarHooksConfig) {
       }
 
       // Execute middleware pipeline, with SvelteKit's resolve as the final handler
-      const response = await stack.execute(ctx, async () => {
-        return resolve(event);
-      });
+      let resolved: Response | undefined;
+      const response = await stack.execute(ctx, async () => (resolved = await resolve(event)));
 
-      return response instanceof Response ? response : resolve(event);
+      if (response instanceof Response) return response;
+      // A middleware that forgot `return next()` must not run the request a second time.
+      if (resolved) return resolved;
+      throw new Error('A middleware stopped the request without returning a Response. Return next() to continue or a Response to stop.');
     } catch (error) {
       if (hookConfig.onError) {
         const errorResponse = await hookConfig.onError(error, event);

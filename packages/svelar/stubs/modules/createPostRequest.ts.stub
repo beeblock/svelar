@@ -1,4 +1,5 @@
 import { FormRequest } from '@beeblock/svelar/routing';
+import { credentialAllows } from '@beeblock/svelar/auth';
 import type { RequestEvent } from '@beeblock/svelar/routing';
 import { createPostSchema, type CreatePostInput } from '$lib/modules/posts/schemas.js';
 import { CreatePostDto } from '$lib/modules/posts/CreatePostDto.js';
@@ -9,7 +10,7 @@ export class CreatePostRequest extends FormRequest<typeof createPostSchema, Crea
   }
 
   authorize(event: RequestEvent): boolean {
-    return !!event.locals.user;
+    return !!event.locals.user && credentialAllows(event, 'write');
   }
 
   passedValidation(data: CreatePostInput): CreatePostDto {

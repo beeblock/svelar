@@ -197,7 +197,7 @@ new RateLimitMiddleware({
   windowMs: 60_000,     // Time window in milliseconds (1 minute)
   store: 'cache',        // optional: 'memory' (default) or 'cache'
   cacheStore: 'redis',   // optional: Cache store name when using store: 'cache'
-  trustedProxy: ['10.0.0.10'], // optional: proxies allowed to set X-Forwarded-For
+  trustedProxy: ['10.0.0.10'], // optional: defaults to the createSvelarApp() setting
   keyGenerator: (ctx) => ctx.event.getClientAddress(), // Custom key
   handler: (ctx, retryAfter) => {
     return new Response('Too many requests', {
@@ -227,6 +227,24 @@ new ThrottleMiddleware({
 ```
 
 Use `authThrottleStore: 'cache'` in `createSvelarApp()` for shared named auth throttles across production app instances. Scaffolded auth pages and API auth routes also read `RATE_LIMIT_STORE=cache` and `RATE_LIMIT_CACHE_STORE=redis`, so browser form submissions and API requests share production-safe throttling. Cache-backed throttles use atomic increments for failed attempts.
+
+Set `countAll: true` on endpoints that answer the same way whether or not they did anything, such as password recovery and OTP delivery. Without it, their 200 responses are never counted.
+
+The default key ignores how the URL was written: `/login`, `/l%6Fgin` and a rerouted `/pt/login` share one counter.
+
+### Comparing Paths
+
+`event.url.pathname` keeps percent-escapes, while SvelteKit decodes them to choose a route. In custom middleware, compare `routedPathname(event)`:
+
+```typescript
+import { routedPathname } from '@beeblock/svelar/middleware';
+
+if (routedPathname(event).startsWith('/api/partner/')) { /* ... */ }
+```
+
+### Return Values
+
+A middleware must return `next()` or a `Response`. If it does neither, the request fails with a 500 and the route does not run. If it calls `next()` and forgets to return the result, the response is still used and the route runs once.
 
 ### LoggingMiddleware
 

@@ -680,8 +680,10 @@ class BroadcastManager {
     for (const [pattern, callback] of this.channelAuth) {
       const params = this.matchPattern(pattern, channelName);
       if (params !== null) {
-        const result = await callback(user, params);
-        return result;
+        const result: unknown = await callback(user, params);
+        // A forgotten return must deny: only an explicit true or member object grants access.
+        if (result === true) return true;
+        return typeof result === 'object' && result !== null ? result as Record<string, any> : false;
       }
     }
 
@@ -760,7 +762,7 @@ class BroadcastManager {
    *
    * @example
    * Broadcast.to('private-orders.123').send('OrderShipped', { orderId: 123 });
-   * Broadcast.to('notifications', userId).send('new-message', { text: 'Hello!' });
+   * Broadcast.to('notifications', userId).send('new-message', { text: 'Hello!' }); // SSE driver only
    */
   to(channelName: string, userId?: string | number): { send: (event: string, data: any) => Promise<void> } {
     return {
@@ -787,6 +789,10 @@ class BroadcastManager {
 
     switch (driverConfig?.driver) {
       case 'pusher':
+        // Pusher delivers to every subscriber of the channel, so a dropped target would leak the payload.
+        if (targetUserId !== undefined) {
+          throw new Error('Broadcast.to(channel, userId) is only supported by the SSE driver. With Pusher/Soketi, use one private channel per user, e.g. private-users.{id}.');
+        }
         if (!this.pusherDriver) {
           this.pusherDriver = new PusherDriver(driverConfig);
         }

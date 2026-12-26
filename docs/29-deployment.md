@@ -939,6 +939,10 @@ services:
     extends:
       file: docker-compose.yml
       service: app
+    environment:
+      # Read the visitor address set by Traefik. Without it, all visitors share one rate limit.
+      ADDRESS_HEADER: x-forwarded-for
+      XFF_DEPTH: "1"
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.app.rule=Host(`${APP_DOMAIN}`)"
@@ -986,6 +990,8 @@ export ACME_EMAIL=admin@example.com
 # Start with Traefik
 docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 ```
+
+`XFF_DEPTH` is the number of proxies you control in front of the app: use `2` with a CDN before Traefik. The app must not be reachable without going through them, or clients could forge the header.
 
 Your app is now available at `https://myapp.example.com` with auto-renewing Let's Encrypt certificates. WebSocket connections go through `wss://ws.myapp.example.com`.
 

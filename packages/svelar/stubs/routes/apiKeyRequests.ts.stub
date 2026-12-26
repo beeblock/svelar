@@ -2,13 +2,18 @@ import { FormRequest } from '@beeblock/svelar/forms';
 import { createApiKeySchema, revokeApiKeySchema } from './api-key.schema.js';
 import { CreateApiKeyDto, RevokeApiKeyDto } from './ApiKeyDtos.js';
 
+// An API key must not create or revoke keys, or a read-only key could issue itself full access.
+function isBrowserUser(event: any): boolean {
+  return !!event.locals.user && !event.locals.apiKey;
+}
+
 export class CreateApiKeyRequest extends FormRequest {
   rules() {
     return createApiKeySchema;
   }
 
   authorize(event: any): boolean {
-    return !!event.locals.user;
+    return isBrowserUser(event);
   }
 
   passedValidation(data: any): CreateApiKeyDto {
@@ -22,7 +27,7 @@ export class RevokeApiKeyRequest extends FormRequest {
   }
 
   authorize(event: any): boolean {
-    return !!event.locals.user;
+    return isBrowserUser(event);
   }
 
   passedValidation(data: any): RevokeApiKeyDto {

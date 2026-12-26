@@ -12,6 +12,7 @@ import { FormRequest, FormAuthorizationError, FormValidationError } from '../src
 import { Action } from '../src/actions/index.js';
 import { CrudService } from '../src/services/index.js';
 import { GateManager, AuthorizationError } from '../src/auth/Gate.js';
+import { credentialAllows } from '../src/auth/index.js';
 import { Controller } from '../src/routing/Controller.js';
 import { Resource } from '../src/routing/Resource.js';
 
@@ -121,7 +122,7 @@ function postHarness(provider: ValidationProvider) {
   const gate = new GateManager();
   for (const ability of ['edit-post', 'delete-post']) gate.define(ability, (user, resource) => user.id === resource.user_id);
   const authorize = vi.spyOn(gate, 'authorize');
-  dependencies['@beeblock/svelar/auth'] = { Gate: gate, AuthorizationError };
+  dependencies['@beeblock/svelar/auth'] = { Gate: gate, AuthorizationError, credentialAllows };
   dependencies['@beeblock/svelar/broadcasting'] = { Broadcast: { event: () => ({ on: () => ({ send: async () => {} }) }) } };
   for (const name of ['CreatePostDto', 'UpdatePostDto', 'DeletePostDto'] as const) {
     dependencies[`$lib/modules/posts/${name}.js`] = evaluate(artifacts.posts[name](), dependencies);

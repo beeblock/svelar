@@ -196,18 +196,8 @@ class SmokeServices {
 			'pg_stat_statements.track_utility=on',
 		]).trim();
 		this.containers.push(postgresName);
-		await waitForDocker(postgresName, ['pg_isready', '-U', 'svelar', '-d', 'svelar_db']);
-		docker([
-			'exec',
-			postgresName,
-			'psql',
-			'-U',
-			'svelar',
-			'-d',
-			'svelar_db',
-			'-c',
-			'CREATE EXTENSION IF NOT EXISTS pg_stat_statements',
-		]);
+		await waitForDocker(postgresName, postgresFixtureQuery());
+		docker(['exec', postgresName, ...postgresFixtureQuery('CREATE EXTENSION IF NOT EXISTS pg_stat_statements')]);
 
 		const pgbouncerName = `svelar-smoke-pgbouncer-${this.suffix}`;
 		const pgbouncerId = docker([
@@ -236,17 +226,7 @@ class SmokeServices {
 		]).trim();
 		this.containers.push(pgbouncerName);
 		const port = publishedPort(pgbouncerName, '6432/tcp');
-		await waitForDocker(postgresName, [
-			'pg_isready',
-			'-h',
-			pgbouncerName,
-			'-p',
-			'6432',
-			'-U',
-			'svelar',
-			'-d',
-			'svelar_db',
-		]);
+		await waitForDocker(postgresName, postgresFixtureQuery('SELECT 1', pgbouncerName, 6432));
 		console.log(
 			`PostgreSQL ${postgresId.slice(0, 12)} with PgBouncer ${pgbouncerId.slice(0, 12)} ready on 127.0.0.1:${port}`
 		);
@@ -320,7 +300,7 @@ class SmokeServices {
 		]).trim();
 		this.containers.push(name);
 		const port = publishedPort(name, '5432/tcp');
-		await waitForDocker(name, ['pg_isready', '-U', 'svelar', '-d', 'svelar_db']);
+		await waitForDocker(name, postgresFixtureQuery());
 		console.log(`PostgreSQL ${id.slice(0, 12)} ready on 127.0.0.1:${port}`);
 		return { name, port };
 	}
@@ -612,7 +592,7 @@ function smokeApp(target, tarballPath) {
 
 	if (!skipTests) {
 		section(`Testing ${target.name}`);
-		run('npm', ['run', 'test', '--', '--maxWorkers=1'], { cwd: appDir, env });
+		run('npm', ['run', 'test', '--', ...smokeTestFlags(target)], { cwd: appDir, env });
 	}
 
 	if (!skipBuild) {
@@ -1156,6 +1136,13 @@ export function patchAppPackage(appDir, tarballPath, port, manifest = smokeArtif
 
 	writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
 	rmSync(join(appDir, 'node_modules', '@beeblock', 'svelar'), { recursive: true, force: true });
+}
+
+export function smokeTestFlags(target) {
+	// MySQL rebuilds the entire schema in beforeEach. A hook timeout does not cancel in-flight DDL.
+	const flags = ['--maxWorkers=1'];
+	if (target.ownedDatabase === true && target.db === 'mysql') flags.push('--hookTimeout=90000');
+	return flags;
 }
 
 export function certificationDatabaseResetOptions(target) {
@@ -1992,18 +1979,23 @@ describe('Svelar release certification', () => {
 	    if (!process.env.PGBOUNCER_CERTIFICATION) return;
 
 	    expect(Connection.getDriver()).toBe('postgres');
-	    await Connection.raw('SELECT 1 as svelar_pgbouncer_certification');
 
 	    const extensions = await Connection.raw(
 	      "SELECT extname FROM pg_extension WHERE extname = 'pg_stat_statements'"
 	    );
 	    expect(extensions).toHaveLength(1);
 
-	    const statements = await Connection.raw(
-	      "SELECT query, calls FROM pg_stat_statements WHERE query LIKE '%svelar_pgbouncer_certification%' ORDER BY calls DESC LIMIT 1"
-	    );
-	    expect(statements.length).toBeGreaterThan(0);
-	    expect(Number(statements[0].calls)).toBeGreaterThan(0);
+	    // Constants and aliases alone don't distinguish a query from a readiness SELECT 1.
+	    const probeCalls = async () => {
+	      const [stats] = await Connection.raw(
+	        "SELECT COALESCE(SUM(calls), 0) AS calls FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND query LIKE 'SELECT pg_backend_pid() AS svelar_pgbouncer_certification,%'"
+	      );
+	      return Number(stats.calls);
+	    };
+	    const before = await probeCalls();
+	    const [probe] = await Connection.raw('SELECT pg_backend_pid() AS svelar_pgbouncer_certification, current_database(), current_user');
+	    expect(Number(probe.svelar_pgbouncer_certification)).toBeGreaterThan(0);
+	    expect(await probeCalls()).toBeGreaterThan(before);
 	  });
 
 	  it('runs model observer lifecycles and EventServiceProvider wiring', async () => {
@@ -3448,6 +3440,15 @@ function publishedPort(container, privatePort) {
 	const match = output.match(/:(\d+)$/);
 	if (!match) fail(`Could not resolve published port for ${container} ${privatePort}`);
 	return Number(match[1]);
+}
+
+// The image's temporary initialization server accepts Unix sockets before the final TCP server starts.
+export function postgresFixtureQuery(sql = 'SELECT 1', host = '127.0.0.1', port = 5432) {
+	return [
+		'sh', '-ec', 'PGPASSWORD="$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=5 exec psql "$@"', 'psql',
+		'-X', '-w', '-v', 'ON_ERROR_STOP=1', '-h', host, '-p', String(port),
+		'-U', 'svelar', '-d', 'svelar_db', '-c', sql,
+	];
 }
 
 async function waitForDocker(container, commandArgs) {

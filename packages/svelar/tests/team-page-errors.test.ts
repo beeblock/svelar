@@ -9,6 +9,7 @@ import { z } from 'zod';
 import * as v from 'valibot';
 import { NewCommandTemplates as T, type ValidationProvider } from '../src/cli/commands/NewCommandTemplates.js';
 import { transformScaffoldFile } from '../src/cli/commands/NewCommand.js';
+import { AuthorizationError } from '../src/auth/Gate.js';
 import { ErrorHandler } from '../src/errors/Handler.js';
 import { Log } from '../src/logging/index.js';
 import { ApplicationContext } from '../src/support/Context.js';
@@ -38,7 +39,7 @@ function harness(provider: ValidationProvider, flat: boolean) {
   const dependencies: Record<string, unknown> = {
     '@sveltejs/kit': kit, '@beeblock/svelar/errors': { ErrorHandler },
     '@beeblock/svelar/validation': { z }, valibot: v,
-    '@beeblock/svelar/teams': { Teams: {} },
+    '@beeblock/svelar/teams': { Teams: {} }, '@beeblock/svelar/auth': { AuthorizationError },
     'sveltekit-superforms': { superValidate }, 'sveltekit-superforms/adapters': { zod4, valibot },
   };
   const schemas = evaluate(T.teamSchema(provider), dependencies);

@@ -11,6 +11,7 @@ import { Job, Queue } from '../queue/index.js';
 import { ScheduledTask } from '../scheduler/index.js';
 import { redactLogText } from '../logging/Redaction.js';
 import { QueryBuilder } from '../orm/QueryBuilder.js';
+import { assertWebhookUrl, postWebhook } from './Delivery.js';
 import { normalizeWebhookInboxTenantId, webhookInboxDeduplicationKey } from './InboxIdentity.js';
 
 export interface WebhookEndpoint {
@@ -47,6 +48,8 @@ export interface WebhookConfig {
   retryDelays?: number[]; // [1, 10, 60, 300, 3600] seconds
   signatureHeader?: string;
   timeout?: number;
+  /** Deliver to loopback, private and link-local addresses. Only enable it when users cannot register endpoints. */
+  allowPrivateNetwork?: boolean;
 }
 
 export type WebhookInboxStatus = 'received' | 'queued' | 'processing' | 'processed' | 'failed' | 'ignored';
@@ -233,6 +236,7 @@ class WebhookManager {
   async register(
     endpoint: Omit<WebhookEndpoint, 'id' | 'secret' | 'createdAt'>
   ): Promise<WebhookEndpoint> {
+    assertWebhookUrl(endpoint.url, this.config.allowPrivateNetwork);
     const secret = randomUUID();
 
     const record: WebhookEndpoint = {
@@ -260,9 +264,13 @@ class WebhookManager {
     return record;
   }
 
-  /** Dispatch an event to all matching endpoints */
-  async dispatch(event: string, payload: Record<string, any>): Promise<void> {
-    const endpoints = await this.listEndpoints();
+  /**
+   * Dispatch an event to every matching endpoint, whoever registered it.
+   * Pass `userId` when the payload belongs to one user, or every other user listening to the event receives it.
+   */
+  async dispatch(event: string, payload: Record<string, any>, options: { userId?: string | number } = {}): Promise<void> {
+    if ('userId' in options && options.userId == null) throw new TypeError('Webhook dispatch userId must not be empty.');
+    const endpoints = await this.listEndpoints(options.userId);
     for (const endpoint of endpoints) {
       if (!endpoint.active) continue;
 
@@ -303,14 +311,7 @@ class WebhookManager {
     try {
       const signature = this.sign(JSON.stringify(delivery.payload), endpoint.secret);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(
-        () => controller.abort(),
-        this.config.timeout || 10000
-      );
-
-      const response = await fetch(endpoint.url, {
-        method: 'POST',
+      const response = await postWebhook(endpoint.url, {
         headers: {
           'Content-Type': 'application/json',
           [this.config.signatureHeader || 'X-Webhook-Signature']: signature,
@@ -318,15 +319,14 @@ class WebhookManager {
           'X-Webhook-Delivery': deliveryId,
         },
         body: JSON.stringify(delivery.payload),
-        signal: controller.signal,
+        timeout: this.config.timeout || 10000,
+        allowPrivateNetwork: this.config.allowPrivateNetwork,
       });
 
-      clearTimeout(timeoutId);
-
       delivery.statusCode = response.status;
-      delivery.response = await response.text();
+      delivery.response = response.body;
 
-      if (response.ok) {
+      if (response.status >= 200 && response.status < 300) {
         delivery.status = 'success';
         delivery.deliveredAt = Date.now();
         await this.updateDelivery(delivery);

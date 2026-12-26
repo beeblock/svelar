@@ -1,4 +1,5 @@
 import { FormRequest } from '@beeblock/svelar/routing';
+import { credentialAllows } from '@beeblock/svelar/auth';
 import type { RequestEvent } from '@beeblock/svelar/routing';
 import { updatePostSchema, type UpdatePostInput } from '$lib/modules/posts/schemas.js';
 import { UpdatePostDto } from '$lib/modules/posts/UpdatePostDto.js';
@@ -9,7 +10,7 @@ export class UpdatePostRequest extends FormRequest<typeof updatePostSchema, Upda
   }
 
   authorize(event: RequestEvent): boolean {
-    return !!event.locals.user;
+    return !!event.locals.user && credentialAllows(event, 'write');
   }
 
   protected async parseBody(event: RequestEvent): Promise<Record<string, unknown>> {

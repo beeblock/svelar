@@ -207,12 +207,13 @@ export abstract class FormRequest<
     // Parse body
     const body = await instance.parseBody(event);
 
-    // Merge body + params + query
-    const data = {
-      ...Object.fromEntries(event.url.searchParams),
-      ...event.params,
-      ...body,
-    };
+    // Merge query, then body. A route parameter always wins: authorization usually reads
+    // event.params, so a body field must not point validation at another record.
+    const data: Record<string, any> = { ...Object.fromEntries(event.url.searchParams), ...body };
+    for (const [name, value] of Object.entries(event.params ?? {})) {
+      // An equal body value keeps its type, e.g. a JSON number for a numeric schema.
+      if (value !== undefined && !(['number', 'string'].includes(typeof data[name]) && String(data[name]) === value)) data[name] = value;
+    }
 
     // Validate
     const schema = instance.rules();

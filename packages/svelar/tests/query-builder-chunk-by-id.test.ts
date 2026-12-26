@@ -107,10 +107,9 @@ describe('chunkById cursor safety', () => {
     expect(raw.mock.calls[1][1]).toEqual([new Date(100)]);
   });
 
-  it('rejects an invalid cursor direction before execution', async () => {
+  it('rejects an invalid cursor direction before execution', () => {
     const raw = vi.spyOn(Connection, 'raw');
-    const query = new QueryBuilder(Item.table).orderBy('id', 'invalid' as 'asc');
-    await expect(query.chunkById(1, async () => false)).rejects.toThrow(/direction/);
+    expect(() => new QueryBuilder(Item.table).orderBy('id', 'invalid' as 'asc')).toThrow(/direction/);
     expect(raw).not.toHaveBeenCalled();
   });
 

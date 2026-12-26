@@ -353,11 +353,13 @@ export const auth = new AuthManager({
   model: User,
   jwt: {
     secret: process.env.JWT_SECRET!,
-    expiresIn: '24h',
+    expiresIn: '24h', // seconds, or a duration: '15m', '24h', '7d'
     algorithm: 'HS256',
   },
 });
 ```
+
+An invalid lifetime throws when the manager is created. Up to 0.8.3, a string such as `'24h'` produced tokens that never expired. Those tokens are now rejected, so their holders must sign in again.
 
 In `src/hooks.server.ts`, use `AuthenticateMiddleware` (it handles both session and JWT):
 
@@ -581,6 +583,18 @@ const { plainTextKey, record } = await ApiKeys.create({
 ```
 
 The plain text key is returned once. Svelar stores only a hash plus metadata, permissions, timestamps, and revocation state.
+
+`AuthenticateMiddleware` signs in the user who owns the key, so `event.locals.user` alone does not limit it. Check the key's abilities as well. `credentialAllows()` returns `true` for sessions and JWTs, and checks the ability for API keys:
+
+```typescript
+import { credentialAllows } from '@beeblock/svelar/auth';
+
+authorize(event: RequestEvent) {
+  return !!event.locals.user && credentialAllows(event, 'write');
+}
+```
+
+Generated apps require `write` to change posts and `admin` for `/api/admin/*`. API keys cannot create or revoke other keys.
 
 Permissions are deny-by-default. A key with an empty permission list authenticates the user but does not pass `ApiKeys.hasPermission()`. Use explicit abilities such as `deployments:create`, or use `'*'` only for a deliberately unrestricted machine token.
 
@@ -1154,6 +1168,19 @@ export const auth = new AuthManager({
 });
 ```
 
+### Changing a Password
+
+Sessions and access tokens are bound to the password they were created with. When the stored password changes, through a reset, an admin action or your own code, every one of them stops working on its next request. A password reset also revokes refresh tokens.
+
+To keep the current browser signed in when users change their own password, refresh its session after saving. This also revokes the refresh tokens of that user:
+
+```typescript
+await user.update({ password: await Hash.make(newPassword) });
+await event.locals.auth.refreshSession(user, event.locals.session);
+```
+
+Sessions opened before upgrading are bound on their first request after the upgrade.
+
 ## Email Verification
 
 Verify user email addresses after registration. The verification token is sent via the "email-verification" email template.
@@ -1334,6 +1361,8 @@ await EmailTemplates.update('welcome', {
   html: '<h1>Welcome {{user.name}}</h1><p>Your custom HTML here.</p>',
 });
 ```
+
+In the HTML body, `{{variable}}` is escaped. Use `{{{variable}}}` only for markup your app generated, never for user input. Subjects and text bodies are not escaped.
 
 When using the file-backed email template driver, missing template files fall back to the built-in defaults. Malformed template JSON and filesystem errors throw instead of being treated as missing templates.
 

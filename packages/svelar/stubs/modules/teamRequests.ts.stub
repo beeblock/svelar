@@ -14,7 +14,8 @@ import {
   UpdateTeamMemberRoleDto,
 } from './TeamDtos.js';
 
-function ownsRequest(event: any): boolean {
+// Signed-in users only. TeamActions checks owner/admin rights against the validated team.
+function isSignedIn(event: any): boolean {
   return !!event.locals.user;
 }
 
@@ -24,7 +25,7 @@ export class InviteTeamMemberRequest extends FormRequest {
   }
 
   authorize(event: any): boolean {
-    return ownsRequest(event);
+    return isSignedIn(event);
   }
 
   passedValidation(data: any): InviteTeamMemberDto {
@@ -38,7 +39,7 @@ export class UpdateTeamRequest extends FormRequest {
   }
 
   authorize(event: any): boolean {
-    return ownsRequest(event);
+    return isSignedIn(event);
   }
 
   passedValidation(data: any): UpdateTeamDto {
@@ -52,7 +53,7 @@ export class UpdateTeamMemberRoleRequest extends FormRequest {
   }
 
   authorize(event: any): boolean {
-    return ownsRequest(event);
+    return isSignedIn(event);
   }
 
   passedValidation(data: any): UpdateTeamMemberRoleDto {
@@ -66,7 +67,7 @@ export class RemoveTeamMemberRequest extends FormRequest {
   }
 
   authorize(event: any): boolean {
-    return ownsRequest(event);
+    return isSignedIn(event);
   }
 
   passedValidation(data: any): RemoveTeamMemberDto {
@@ -80,7 +81,7 @@ export class CancelTeamInvitationRequest extends FormRequest {
   }
 
   authorize(event: any): boolean {
-    return ownsRequest(event);
+    return isSignedIn(event);
   }
 
   passedValidation(data: any): CancelTeamInvitationDto {

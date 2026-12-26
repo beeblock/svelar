@@ -1,11 +1,12 @@
 import { FormRequest } from '@beeblock/svelar/routing';
+import { credentialAllows } from '@beeblock/svelar/auth';
 import type { RequestEvent } from '@beeblock/svelar/routing';
 import { deletePostSchema, type DeletePostInput } from '$lib/modules/posts/schemas.js';
 import { DeletePostDto } from '$lib/modules/posts/DeletePostDto.js';
 
 export class DeletePostRequest extends FormRequest<typeof deletePostSchema, DeletePostDto> {
   rules() { return deletePostSchema; }
-  authorize(event: RequestEvent): boolean { return !!event.locals.user; }
+  authorize(event: RequestEvent): boolean { return !!event.locals.user && credentialAllows(event, 'write'); }
   protected async parseBody(event: RequestEvent): Promise<Record<string, unknown>> {
     return { ...await super.parseBody(event), id: event.params.id };
   }

@@ -9,6 +9,8 @@ export {
   ThrottleMiddleware,
   SignatureMiddleware,
   resolveClientIp,
+  routedPathname,
+  setDefaultTrustedProxy,
   type TrustedProxy,
   type MiddlewareContext,
   type NextFunction,

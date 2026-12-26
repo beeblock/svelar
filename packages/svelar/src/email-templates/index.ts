@@ -38,6 +38,10 @@ export interface TemplateConfig {
   table?: string;
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 class EmailTemplateManager {
   private config: TemplateConfig = { driver: 'memory' };
   private templates = new Map<string, EmailTemplate>();
@@ -95,7 +99,7 @@ class EmailTemplateManager {
     }
 
     const subject = this.interpolate(template.subject, variables);
-    const html = this.interpolate(template.html, variables);
+    const html = this.interpolate(template.html, variables, true);
     const text = template.text
       ? this.interpolate(template.text, variables)
       : undefined;
@@ -449,9 +453,13 @@ class EmailTemplateManager {
     });
   }
 
-  /** Simple template engine — replaces {{var}}, {{#if}}, {{#each}} */
-  private interpolate(template: string, vars: Record<string, any>): string {
+  /**
+   * Simple template engine — replaces {{var}}, {{{var}}}, {{#if}}, {{#each}}.
+   * In HTML, {{var}} is escaped and {{{var}}} inserts trusted markup as-is.
+   */
+  private interpolate(template: string, vars: Record<string, any>, html = false): string {
     let result = template;
+    const blocks: string[] = [];
 
     // Handle {{#if condition}}...{{/if}}
     result = result.replace(
@@ -469,23 +477,26 @@ class EmailTemplateManager {
         const array = this.getNestedValue(vars, arrayPath);
         if (!Array.isArray(array)) return '';
 
-        return array
+        const rendered = array
           .map((item, index) => {
             const itemVars = {
               ...vars,
               this: item,
               $index: index,
             };
-            return this.interpolate(content, itemVars);
+            return this.interpolate(content, itemVars, html);
           })
           .join('');
+        return `{{#${blocks.push(rendered) - 1}}}`;
       }
     );
 
-    // Handle {{variable}} and {{object.property}}
-    result = result.replace(/\{\{([\w.$]+)\}\}/g, (match, key) => {
-      const value = this.getNestedValue(vars, key);
-      return value !== undefined && value !== null ? String(value) : '';
+    // One pass, rendered loops included, so a value containing {{...}} is never expanded again.
+    result = result.replace(/\{\{#(\d+)\}\}|\{\{\{\s*([\w.$]+)\s*\}\}\}|\{\{\s*([\w.$]+)\s*\}\}/g, (match, block, raw, escaped) => {
+      if (block !== undefined) return blocks[Number(block)] ?? '';
+      const value = this.getNestedValue(vars, raw ?? escaped);
+      if (value === undefined || value === null) return '';
+      return html && raw === undefined ? escapeHtml(String(value)) : String(value);
     });
 
     return result;

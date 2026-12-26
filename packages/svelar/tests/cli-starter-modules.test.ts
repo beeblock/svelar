@@ -66,6 +66,7 @@ describe('starter module selection', () => {
         expect(read('src/app.ts').includes('Permissions.registerManifest')).toBe(permissions);
         expect(read('src/app.ts').includes('Teams.configure')).toBe(teams);
         expect(read('src/hooks.server.ts')).not.toContain('csrf: false');
+        expect(read('src/hooks.server.ts').includes('authenticatedRoutes:')).toBe(auth);
         expect(exists('src/lib/database/seeders/DemoSeeder.ts')).toBe(permissions);
         if (auth && !permissions) {
           const policy = read(flat ? 'src/lib/gates.ts' : 'src/lib/modules/auth/domain/policies/gates.ts');

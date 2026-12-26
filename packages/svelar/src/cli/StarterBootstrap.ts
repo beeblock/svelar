@@ -48,6 +48,8 @@ export function starterBootstrap(
     line('auth,');
     line('authThrottleStore:');
     line('authThrottleCacheStore:');
+    line('// Layout guards do not protect');
+    line('authenticatedRoutes:');
     // Override the framework defaults: this starter has no signed ingress routes.
     line('csrfExcludePaths:', '  csrfExcludePaths: [],');
     line('csrfExcludeExactPaths:', '  csrfExcludeExactPaths: [],');
