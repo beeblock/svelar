@@ -345,7 +345,11 @@ Updating the package fixes the core. The code below was copied into your app whe
 
 4. **Password recovery and OTP.** Add `countAll: true` to the `ThrottleMiddleware` in `src/routes/api/auth/forgot-password/+server.ts` and `src/routes/api/auth/otp/send/+server.ts`.
 
-5. **Reverse proxy.** Set `ADDRESS_HEADER` and `XFF_DEPTH` for adapter-node, or pass `trustedProxy` to `createSvelarApp()`. Otherwise all visitors share one rate limit.
+5. **Apps created with 0.7.x.** Two generated files need another check:
+   - `src/routes/admin/+page.server.ts` loaded users and logs without checking the role, because only the layout did. Check it at the start of `load`, with the same rule as the page's actions.
+   - `RevokeApiKeyAction` accepted any key ID. Pass the signed-in user's ID and call `ApiKeys.revokeForUser(dto.keyId, userId)`.
+
+6. **Reverse proxy.** Set `ADDRESS_HEADER` and `XFF_DEPTH` for adapter-node, or pass `trustedProxy` to `createSvelarApp()`. Otherwise all visitors share one rate limit.
 
 ---
 
