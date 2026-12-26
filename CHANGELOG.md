@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-26
+
 Security release. Updating the package does not change code already generated in your app: follow [Fixes for Existing Apps](https://github.com/beeblock/svelar/blob/main/docs/30-security.md#fixes-for-existing-apps), starting with team management.
 
 ### Security
