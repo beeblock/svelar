@@ -12,6 +12,15 @@ import { ApplicationContext } from '../support/Context.js';
 
 export type WhereOperator = '=' | '!=' | '<>' | '>' | '>=' | '<' | '<=' | 'LIKE' | 'NOT LIKE' | 'IN' | 'NOT IN' | 'IS' | 'IS NOT' | 'BETWEEN';
 export type OrderDirection = 'asc' | 'desc';
+
+/** LIMIT/OFFSET compile as SQL text. Digit strings are accepted because query parameters are strings. */
+function rowCount(value: unknown, label: string): number {
+  const count = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+    throw new TypeError(`${label} must be a non-negative integer.`);
+  }
+  return count;
+}
 export type JoinType = 'INNER' | 'LEFT' | 'RIGHT' | 'CROSS';
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 export type JsonLengthOperator = '=' | '!=' | '<>' | '>' | '>=' | '<' | '<=';
@@ -768,7 +777,10 @@ export class QueryBuilder<TModel = any> {
   // ── ORDER / GROUP / LIMIT ────────────────────────────────
 
   orderBy(column: string, direction: OrderDirection = 'asc'): this {
-    this.orderClauses.push({ column, direction });
+    // Compiled as SQL text, and often filled from a query string.
+    const normalized = typeof direction === 'string' ? direction.toLowerCase() : direction;
+    if (normalized !== 'asc' && normalized !== 'desc') throw new TypeError("Order direction must be 'asc' or 'desc'.");
+    this.orderClauses.push({ column, direction: normalized });
     return this;
   }
 
@@ -798,12 +810,12 @@ export class QueryBuilder<TModel = any> {
   }
 
   limit(count: number): this {
-    this.limitValue = count;
+    this.limitValue = rowCount(count, 'Limit');
     return this;
   }
 
   offset(skip: number): this {
-    this.offsetValue = skip;
+    this.offsetValue = rowCount(skip, 'Offset');
     return this;
   }
 
@@ -1357,6 +1369,9 @@ export class QueryBuilder<TModel = any> {
   }
 
   async paginate(page: number = 1, perPage: number = 15): Promise<PaginationResult<TModel>> {
+    page = rowCount(page, 'Page');
+    perPage = rowCount(perPage, 'Page size');
+    if (page < 1 || perPage < 1) throw new RangeError('Page and page size must be at least 1.');
     const total = await this.clone().count();
     const lastPage = Math.ceil(total / perPage);
 

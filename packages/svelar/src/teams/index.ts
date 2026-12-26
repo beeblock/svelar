@@ -503,6 +503,19 @@ class TeamManager {
     return member?.role === role || false;
   }
 
+  /** Whether a user may rename the team and manage its members and invitations. */
+  async canManage(teamId: string | number, userId: string | number): Promise<boolean> {
+    return await this.hasRole(teamId, userId, 'owner') || await this.hasRole(teamId, userId, 'admin');
+  }
+
+  /** `canManage()` for the team that owns an invitation. Unknown invitations are denied. */
+  async canManageInvitation(invitationId: string, userId: string | number): Promise<boolean> {
+    const invitation = this.useDb
+      ? await this.invitationsQuery().where('id', invitationId).first().then((row) => row ? this.rowToInvitation(row) : null)
+      : this.memInvitations.find((item) => item.id === invitationId);
+    return invitation ? this.canManage(invitation.teamId, userId) : false;
+  }
+
   // ── Invitations ──────────────────────────────────────────
 
   /** Trusted server lookup. HTTP callers must authorize the recipient and project public fields. */

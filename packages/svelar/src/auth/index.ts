@@ -4,6 +4,7 @@ export {
   RequireAuthMiddleware,
   RedirectIfNotAuthenticated,
   guardAuth,
+  credentialAllows,
   signJwt,
   verifyJwt,
   type AuthConfig,

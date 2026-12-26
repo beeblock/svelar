@@ -122,13 +122,14 @@ export interface OtpConfig {
 
 export interface JwtConfig {
   secret: string;
-  expiresIn?: number; // seconds, default 3600
+  /** Access token lifetime in seconds, or a duration such as '15m', '24h' or '7d' (default: 3600) */
+  expiresIn?: number | string;
   algorithm?: 'HS256' | 'HS384' | 'HS512';
   issuer?: string;
   /** Enable refresh tokens (default: false) */
   refreshTokens?: boolean;
-  /** Refresh token lifetime in seconds (default: 604800 = 7 days) */
-  refreshExpiresIn?: number;
+  /** Refresh token lifetime in seconds, or a duration such as '30d' (default: 604800 = 7 days) */
+  refreshExpiresIn?: number | string;
   /** Table storing refresh tokens (default: 'refresh_tokens') */
   refreshTable?: string;
 }
@@ -183,6 +184,18 @@ function createJwtSignature(header: string, payload: string, secret: string, alg
     .digest('base64url');
 }
 
+const durationUnits: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
+
+/** Adding '24h' to a timestamp concatenates strings and yields a token that never expires. */
+function lifetimeSeconds(value: number | string, option: string): number {
+  const match = typeof value === 'string' ? /^\s*(\d+)\s*([smhdw]?)\s*$/i.exec(value) : null;
+  const seconds = match ? Number(match[1]) * (durationUnits[match[2].toLowerCase()] ?? 1) : value;
+  if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || seconds <= 0) {
+    throw new TypeError(`${option} must be a positive number of seconds or a duration such as '15m', '24h' or '7d'.`);
+  }
+  return seconds;
+}
+
 export function signJwt(payload: JwtPayload, secret: string, algorithm: string = 'HS256'): string {
   const header = base64urlEncode(JSON.stringify({ alg: algorithm, typ: 'JWT' }));
   const body = base64urlEncode(JSON.stringify(payload));
@@ -217,6 +230,9 @@ export function verifyJwt(token: string, secret: string, expectedAlgorithm: 'HS2
   try {
     const data = JSON.parse(base64urlDecode(payload)) as JwtPayload;
 
+    // A non-numeric expiry never compares as expired.
+    if (data.exp && typeof data.exp !== 'number') return null;
+
     // Check expiration
     if (data.exp && Date.now() / 1000 > data.exp) {
       return null;
@@ -242,6 +258,11 @@ export class AuthManager {
       passwordColumn: 'password',
       ...userConfig,
     };
+    if (this.config.jwt) {
+      const { expiresIn, refreshExpiresIn } = this.config.jwt;
+      if (expiresIn !== undefined) lifetimeSeconds(expiresIn, 'jwt.expiresIn');
+      if (refreshExpiresIn !== undefined) lifetimeSeconds(refreshExpiresIn, 'jwt.refreshExpiresIn');
+    }
   }
 
   /**
@@ -307,7 +328,28 @@ export class AuthManager {
     if (!session) return;
     session.startAuthentication?.(options.remember ?? false);
     session.set('auth_user_id', userId);
+    session.set('auth_password', `${userId}:${this.passwordFingerprint(user)}`);
     session.regenerateId();
+  }
+
+  /** Ties a login to the password it was made with, so changing the password ends it in every store. */
+  private passwordFingerprint(user: AuthUser): string {
+    const secret = this.config.jwt?.secret ?? process.env.APP_KEY ?? 'svelar.session';
+    return createHmac('sha256', secret).update(`password:${user.getAttribute(this.config.passwordColumn) ?? ''}`).digest('hex').slice(0, 32);
+  }
+
+  /**
+   * Keep the current session signed in after its own user changes their password.
+   * Every other session, access token and refresh token of that user stops working.
+   */
+  async refreshSession(user: AuthUser, session: AuthLoginSession): Promise<void> {
+    const persisted = await this.findUser(this.subjectId(user));
+    if (!persisted) throw new AuthEligibilityError('account_disabled');
+    const userId = this.requireSubjectId(persisted);
+    await this.revokeRefreshTokens(userId);
+    session.set('auth_password', `${userId}:${this.passwordFingerprint(persisted)}`);
+    session.regenerateId();
+    this.currentUser = persisted;
   }
 
   private primaryKey(): string {
@@ -502,13 +544,14 @@ export class AuthManager {
   private async issueTokenPair(user: AuthUser): Promise<JwtTokenPair> {
     const userId = this.requireSubjectId(user);
     const jwt = this.config.jwt!;
-    const expiresIn = jwt.expiresIn ?? 3600;
+    const expiresIn = lifetimeSeconds(jwt.expiresIn ?? 3600, 'jwt.expiresIn');
     const now = Math.floor(Date.now() / 1000);
 
     const payload: JwtPayload = {
       sub: userId,
       iat: now,
       exp: now + expiresIn,
+      pwd: this.passwordFingerprint(user),
       ...(jwt.issuer ? { iss: jwt.issuer } : {}),
     };
 
@@ -519,7 +562,7 @@ export class AuthManager {
 
     // Issue refresh token if enabled
     if (jwt.refreshTokens) {
-      const refreshExpiresIn = jwt.refreshExpiresIn ?? 604800; // 7 days
+      const refreshExpiresIn = lifetimeSeconds(jwt.refreshExpiresIn ?? 604800, 'jwt.refreshExpiresIn'); // 7 days
       const refreshToken = randomBytes(32).toString('base64url');
       const hashedRefresh = createHmac('sha256', jwt.secret).update(refreshToken).digest('hex');
       const refreshExpiresAt = new Date((now + refreshExpiresIn) * 1000);
@@ -615,12 +658,15 @@ export class AuthManager {
       return null;
     }
 
-    if (this.config.jwt.issuer && payload.iss !== this.config.jwt.issuer) {
+    // Zero and missing expiries verify, but are never valid credentials.
+    if (typeof payload.exp !== 'number' || payload.exp <= 0
+      || this.config.jwt.issuer && payload.iss !== this.config.jwt.issuer) {
       this.currentUser = null;
       return null;
     }
 
     const user = await this.findUser(payload.sub);
+    if (user && payload.pwd !== undefined && payload.pwd !== this.passwordFingerprint(user)) return null;
     if (!user || !await this.accepts(user, 'jwt')) return null;
     this.currentUser = user;
     return user;
@@ -640,13 +686,20 @@ export class AuthManager {
 
     const user = await this.findUser(userId);
     if (session.getActivityStatus?.()?.expired) { this.lastFailure = 'session_expired'; return null; }
-    if (!user || !await this.accepts(user, 'session')) {
+    // The user ID is part of the value because apps may set auth_user_id themselves, e.g. to impersonate.
+    const recorded: unknown = session.get('auth_password');
+    const bound = typeof recorded === 'string' && recorded.startsWith(`${userId}:`);
+    const password = user && `${userId}:${this.passwordFingerprint(user)}`;
+    if (!user || bound && recorded !== password || !await this.accepts(user, 'session')) {
       session.forget('auth_user_id');
+      session.forget('auth_password');
       session.forget('_svelar_remember');
       session.endAuthentication?.();
       session.regenerateId();
       return null;
     }
+    // Sessions opened before this check existed, or by setting auth_user_id, adopt the current password.
+    if (!bound) session.set('auth_password', password);
     this.currentUser = user;
     return user;
   }
@@ -678,6 +731,7 @@ export class AuthManager {
     this.clearUser();
     if (session) {
       session.forget('auth_user_id');
+      session.forget('auth_password');
       session.forget('_svelar_remember');
       session.endAuthentication?.();
       session.regenerateId();
@@ -828,7 +882,7 @@ export class AuthManager {
 
   /**
    * Reset a user's password using a valid reset token.
-   * Validates the token, updates the password, and revokes all refresh tokens.
+   * Validates the token, updates the password, and ends every session, access token and refresh token of the user.
    */
   async resetPassword(token: string, email: string, newPassword: string): Promise<boolean> {
     const { Hash } = await import('../hashing/Hash.js');
@@ -1257,6 +1311,15 @@ export class AuthenticateMiddleware extends Middleware {
 
     return next();
   }
+}
+
+/**
+ * Whether the credential of this request allows an ability. An API key is limited to the abilities it was
+ * created with; sessions and JWTs carry the full authority of the user. Check the user's own permission too.
+ */
+export function credentialAllows(event: { locals: Record<string, any> }, ability: string): boolean {
+  const apiKey = event.locals.apiKey as ApiKeyRecord | null | undefined;
+  return !apiKey || ApiKeys.hasAbility(apiKey, ability);
 }
 
 /**

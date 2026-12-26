@@ -19,6 +19,7 @@
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import { Cache } from '../cache/index.js';
+import { singleton } from '../support/singleton.js';
 
 // ── Types ──────────────────────────────────────────────────
 
@@ -41,7 +42,24 @@ export type TrustedProxy =
   | { addresses: readonly string[]; maxHops?: number }
   | ((address: string, ctx: MiddlewareContext) => boolean | Promise<boolean>);
 
-export async function resolveClientIp(ctx: MiddlewareContext, trustedProxy: TrustedProxy = false): Promise<string> {
+const proxyDefaults = singleton('svelar.trusted-proxy', () => ({ value: false as TrustedProxy }));
+
+/** Proxies trusted by every limiter that does not set its own `trustedProxy`. Set by `createSvelarApp()`. */
+export function setDefaultTrustedProxy(trustedProxy: TrustedProxy): void {
+  proxyDefaults.value = trustedProxy;
+}
+
+/**
+ * The path SvelteKit routes on. `url.pathname` keeps percent-escapes, so `/api/p%61rtner` reaches the
+ * `/api/partner` route while a raw comparison misses it. Never compare `url.pathname` for security.
+ */
+export function routedPathname(event: any): string {
+  const pathname: string = event.url.pathname;
+  try { return pathname.split('%25').map(decodeURI).join('%25'); }
+  catch { return pathname; } // SvelteKit does not route malformed escapes.
+}
+
+export async function resolveClientIp(ctx: MiddlewareContext, trustedProxy: TrustedProxy = proxyDefaults.value): Promise<string> {
   const remoteAddress = ctx.event.getClientAddress?.() ?? 'unknown';
   const maximum = typeof trustedProxy === 'object' && !Array.isArray(trustedProxy) ? trustedProxy.maxHops ?? 32 : 32;
   if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 32) throw new RangeError('Trusted proxy maxHops must be 1 to 32.');
@@ -279,7 +297,7 @@ export interface RateLimitOptions {
   cacheStore?: string;
   /** Prefix for rate-limit keys. */
   prefix?: string;
-  /** Whether to trust X-Forwarded-For from a known proxy. Defaults to false. */
+  /** Whether to trust X-Forwarded-For from a known proxy. Defaults to the createSvelarApp() setting, or false. */
   trustedProxy?: TrustedProxy;
 }
 
@@ -292,7 +310,7 @@ export class RateLimitMiddleware extends Middleware {
   private store: 'memory' | 'cache';
   private cacheStore?: string;
   private prefix: string;
-  private trustedProxy: TrustedProxy;
+  private trustedProxy?: TrustedProxy;
 
   constructor(options: RateLimitOptions = {}) {
     super();
@@ -303,7 +321,7 @@ export class RateLimitMiddleware extends Middleware {
     this.store = options.store ?? 'memory';
     this.cacheStore = options.cacheStore;
     this.prefix = options.prefix ?? 'rate-limit';
-    this.trustedProxy = options.trustedProxy ?? false;
+    this.trustedProxy = options.trustedProxy;
   }
 
   async handle(ctx: MiddlewareContext, next: NextFunction): Promise<Response | void> {
@@ -490,7 +508,7 @@ export class CsrfMiddleware extends Middleware {
     }
 
     // Only enforce CSRF on specific paths (if configured)
-    const pathname = event.url.pathname;
+    const pathname = routedPathname(event);
     const matches = (prefix: string) => pathname === prefix
       || pathname.startsWith(prefix.endsWith('/') ? prefix : prefix + '/');
     if (this.onlyPaths && !this.onlyPaths.some(matches)) {
@@ -706,7 +724,7 @@ export class SignatureMiddleware extends Middleware {
 
     // Only enforce on matching paths (if configured)
     if (this.onlyPaths) {
-      const pathname = event.url.pathname;
+      const pathname = routedPathname(event);
       if (!this.onlyPaths.some((p: string) => pathname.startsWith(p))) {
         return next();
       }
@@ -803,29 +821,33 @@ export interface ThrottleOptions {
   cacheStore?: string;
   /** Prefix for throttle keys. */
   prefix?: string;
-  /** Whether to trust X-Forwarded-For from a known proxy. Defaults to false. */
+  /** Count every request, not only 4xx responses. Use it when success must stay indistinguishable (password reset, OTP). */
+  countAll?: boolean;
+  /** Whether to trust X-Forwarded-For from a known proxy. Defaults to the createSvelarApp() setting, or false. */
   trustedProxy?: TrustedProxy;
 }
 
 export class ThrottleMiddleware extends Middleware {
   private attempts = new Map<string, { count: number; blockedUntil: number; resetAt: number }>();
+  private countAll: boolean;
   private maxAttempts: number;
   private decayMinutes: number;
   private keyGenerator: (ctx: MiddlewareContext) => string | Promise<string>;
   private store: 'memory' | 'cache';
   private cacheStore?: string;
   private prefix: string;
-  private trustedProxy: TrustedProxy;
+  private trustedProxy?: TrustedProxy;
 
   constructor(options: ThrottleOptions = {}) {
     super();
     this.maxAttempts = options.maxAttempts ?? 5;
+    this.countAll = options.countAll ?? false;
     this.decayMinutes = options.decayMinutes ?? 1;
     this.keyGenerator = options.keyGenerator ?? ((ctx) => this.defaultKey(ctx));
     this.store = options.store ?? 'memory';
     this.cacheStore = options.cacheStore;
     this.prefix = options.prefix ?? 'throttle';
-    this.trustedProxy = options.trustedProxy ?? false;
+    this.trustedProxy = options.trustedProxy;
   }
 
   async handle(ctx: MiddlewareContext, next: NextFunction): Promise<Response | void> {
@@ -836,7 +858,7 @@ export class ThrottleMiddleware extends Middleware {
 
     const response = await next();
 
-    if (this.isFailure(response)) {
+    if (this.countAll || this.isFailure(response)) {
       await this.hit(ctx);
     }
 
@@ -928,7 +950,10 @@ export class ThrottleMiddleware extends Middleware {
 
   private async defaultKey(ctx: MiddlewareContext): Promise<string> {
     const ip = await resolveClientIp(ctx, this.trustedProxy);
-    return `${ip}:${ctx.event.url.pathname}`;
+    // Every spelling of one route shares a counter: static route IDs also cover rerouted locales.
+    const routeId = ctx.event.route?.id;
+    const path = typeof routeId === 'string' && !routeId.includes('[') ? routeId : routedPathname(ctx.event).replace(/(.)\/+$/, '$1');
+    return `${ip}:${path}`;
   }
 
   private cacheKey(key: string, part = 'entry'): string {

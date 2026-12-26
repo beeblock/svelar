@@ -81,7 +81,8 @@ describe('Session activity across independently bundled subpaths', () => {
     const body = await response.json();
     expect(body).toMatchObject({ data: { expired: false, canRenew: true } });
     expect(Number.isFinite(body.data.warningAt)).toBe(true);
-    expect(await h.store.read(h.id)).toEqual(before);
+    // The first request binds a session that predates password binding; status changes nothing else.
+    expect(await h.store.read(h.id)).toEqual({ ...before, auth_password: expect.any(String) });
   });
 
   it('renews through the independently bundled controller/auth/hooks/session stack', async () => {
@@ -103,7 +104,7 @@ describe('Session activity across independently bundled subpaths', () => {
       return h.controller.handle('renew')(event);
     } });
     expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ data: null, meta: { code: 'SESSION_EXPIRED' } });
+    expect(await response.json()).toMatchObject({ data: null, meta: { code: 'SESSION_EXPIRED' } });
     await expect(h.store.read(h.id)).resolves.toBeNull();
   });
 

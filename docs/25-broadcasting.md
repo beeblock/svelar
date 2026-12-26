@@ -304,9 +304,18 @@ await Broadcast.event('OrderShipped', { orderId: 123 })
   .on('notifications')
   .send();
 
-// Send to a specific user within a channel
-Broadcast.to('notifications', userId).send('new-message', { text: 'Hello!' });
+// SSE driver only: send to a specific user within a channel
+await Broadcast.to('notifications', userId).send('new-message', { text: 'Hello!' });
 ```
+
+Pusher and Soketi deliver to every subscriber of a channel, so a target user throws an error with those drivers. Use one private channel per user, which works with every driver:
+
+```typescript
+Broadcast.channel('private-users.{id}', (user, { id }) => String(user.id) === id);
+await Broadcast.to(`private-users.${userId}`).send('new-message', { text: 'Hello!' });
+```
+
+A channel callback grants access only by returning `true` or, for presence channels, a member object. Any other value, including a forgotten `return`, denies it.
 
 ### Presence Channel Members
 

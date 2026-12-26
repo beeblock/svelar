@@ -40,6 +40,33 @@ export interface UploadsConfig {
   defaultDisk?: string;
 }
 
+// Files a browser may execute when a disk serves them by extension.
+const ACTIVE_EXTENSIONS: Record<string, readonly string[]> = {
+  html: ['text/html'], htm: ['text/html'], shtml: ['text/html'], xhtml: ['application/xhtml+xml'], xht: ['application/xhtml+xml'],
+  svg: ['image/svg+xml'], svgz: ['image/svg+xml'], xml: ['application/xml', 'text/xml'], xsl: ['application/xml', 'text/xml'],
+  js: ['text/javascript', 'application/javascript'], mjs: ['text/javascript', 'application/javascript'],
+};
+
+const ascii = (data: Buffer, start: number, text: string) => data.subarray(start, start + text.length).toString('latin1') === text;
+const CONTENT_SIGNATURES: Record<string, (data: Buffer) => boolean> = {
+  'image/png': (data) => ascii(data, 0, '\x89PNG\r\n\x1a\n'),
+  'image/jpeg': (data) => ascii(data, 0, '\xff\xd8\xff'),
+  'image/gif': (data) => ascii(data, 0, 'GIF87a') || ascii(data, 0, 'GIF89a'),
+  'image/webp': (data) => ascii(data, 0, 'RIFF') && ascii(data, 8, 'WEBP'),
+  'application/pdf': (data) => data.subarray(0, 1024).includes('%PDF-'),
+  'application/zip': (data) => ascii(data, 0, 'PK'),
+};
+
+/** The declared type comes from the client, so an allowlist must also hold for the content and the served extension. */
+function assertDeclaredType(type: string, extension: string, data: Buffer): void {
+  const mime = type.split(';')[0].trim().toLowerCase();
+  const signature = Object.hasOwn(CONTENT_SIGNATURES, mime) ? CONTENT_SIGNATURES[mime] : undefined;
+  if (signature && !signature(data)) throw new Error(`File content does not match its declared type ${mime}.`);
+  if (Object.hasOwn(ACTIVE_EXTENSIONS, extension) && !ACTIVE_EXTENSIONS[extension].includes(mime)) {
+    throw new Error(`File extension .${extension} does not match its declared type ${mime}.`);
+  }
+}
+
 class UploadManager {
   private config: UploadsConfig = {
     driver: 'memory',
@@ -105,6 +132,7 @@ class UploadManager {
 
     // Generate unique stored name
     const extension = this.getExtension(file.name);
+    if (allowedMimes) assertDeclaredType(file.type, extension, fileData);
     const storedName = `${randomUUID()}${extension ? `.${extension}` : ''}`;
 
     // Build path

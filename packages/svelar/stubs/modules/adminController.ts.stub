@@ -1,5 +1,5 @@
 import { Controller } from '@beeblock/svelar/routing';
-import { Gate } from '@beeblock/svelar/auth';
+import { Gate, credentialAllows } from '@beeblock/svelar/auth';
 import { AdminService } from './AdminService.js';
 import { UserResource } from '$lib/modules/auth/UserResource.js';
 import { RoleResource } from './RoleResource.js';
@@ -19,7 +19,7 @@ const adminService = new AdminService();
 
 export class AdminController extends Controller {
   private async authorize(event: any) {
-    if (await Gate.denies('admin-access', event.locals.user)) {
+    if (!credentialAllows(event, 'admin') || await Gate.denies('admin-access', event.locals.user)) {
       return this.json({ message: 'Unauthorized' }, 403);
     }
     return null;

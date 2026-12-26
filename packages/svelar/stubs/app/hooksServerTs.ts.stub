@@ -24,6 +24,10 @@ export const { handle, handleError } = createSvelarApp({
   rateLimitCacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
   authThrottleStore: process.env.RATE_LIMIT_STORE === 'cache' ? 'cache' : 'memory',
   authThrottleCacheStore: process.env.RATE_LIMIT_CACHE_STORE || process.env.CACHE_DRIVER,
+  // Layout guards do not protect page data or form actions. List every signed-in area here.
+  authenticatedRoutes: ['/dashboard', '/admin'],
+  // Exact proxy IPs. With adapter-node behind a proxy you can use ADDRESS_HEADER and XFF_DEPTH instead.
+  trustedProxy: (process.env.TRUSTED_PROXIES ?? '').split(',').map((ip) => ip.trim()).filter(Boolean),
   csrfExcludePaths: ['/api/webhooks/incoming/'],
   csrfExcludeExactPaths: ['/api/internal/broadcast'],
 });

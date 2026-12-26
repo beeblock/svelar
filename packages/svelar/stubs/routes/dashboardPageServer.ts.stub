@@ -1,9 +1,11 @@
 import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
 import { ApiKeys } from '@beeblock/svelar/api-keys';
 import { Teams } from '@beeblock/svelar/teams';
 
 export const load: PageServerLoad = async ({ locals }) => {
   const user = locals.user as any;
+  if (!user) redirect(302, '/login');
 
   let apiKeyCount = 0;
   let teamCount = 0;

@@ -69,7 +69,8 @@ All drivers use safe defaults (salt generation, appropriate work factors). Never
 
 ### JWT & Refresh Tokens
 
-- Access tokens are short-lived (default: 15 minutes)
+- Access tokens are short-lived (default: 1 hour)
+- Sessions and access tokens stop working when the user's password changes
 - Refresh tokens are long-lived and stored in the database
 - Refresh tokens are single-use (rotated on each refresh)
 - Revoked tokens are rejected immediately
@@ -79,7 +80,7 @@ All drivers use safe defaults (salt generation, appropriate work factors). Never
 ### API Token Security
 
 - API keys are hashed before storage (only the prefix is stored in plain text for lookup)
-- Tokens can be scoped to specific permissions
+- Tokens can be scoped to specific permissions. Enforce them with `credentialAllows()`
 - Tokens can have expiration dates
 - `ApiKeys.rotate()` preserves the absolute expiration, disabled state, tenant/actor identity, permissions, IP allowlist, and rate-limit configuration
 - Rotation commits replacement and revocation atomically; failures leave the original key unchanged, and concurrent rotations produce at most one replacement
@@ -324,6 +325,30 @@ The RustFS admin console (port 9001) provides full access to object storage. In 
 
 ---
 
+## Fixes for Existing Apps
+
+Updating the package fixes the core. The code below was copied into your app when it was generated, so `npm update` does not change it. Apply these to every app created with 0.8.3 or earlier.
+
+1. **Team management (critical).** Any signed-in member could promote themselves to admin, and could change another team if they knew its ID. Replace `TeamActions.ts` in the team module and `src/routes/dashboard/team/+page.server.ts` with the current templates, or add this check to every team action, using the validated DTO:
+
+   ```typescript
+   if (!await Teams.canManage(dto.teamId, user.id)) throw new AuthorizationError();
+   // cancelInvitation has no teamId:
+   if (!await Teams.canManageInvitation(dto.invitationId, user.id)) throw new AuthorizationError();
+   ```
+
+   Do not check a `teamId` read directly from the form data: Superforms can take the validated value from another field. Afterwards, review the members and admins of your teams.
+
+2. **Dashboard and admin.** Add `authenticatedRoutes: ['/dashboard', '/admin']` to `createSvelarApp()` in `src/hooks.server.ts`.
+
+3. **API keys.** In `ApiKeyRequests.ts`, deny the request when `event.locals.apiKey` is set. In the post requests, add `credentialAllows(event, 'write')`. In `AdminController.authorize()`, add `credentialAllows(event, 'admin')`. Keys that need these routes must have the matching ability.
+
+4. **Password recovery and OTP.** Add `countAll: true` to the `ThrottleMiddleware` in `src/routes/api/auth/forgot-password/+server.ts` and `src/routes/api/auth/otp/send/+server.ts`.
+
+5. **Reverse proxy.** Set `ADDRESS_HEADER` and `XFF_DEPTH` for adapter-node, or pass `trustedProxy` to `createSvelarApp()`. Otherwise all visitors share one rate limit.
+
+---
+
 ## Input Validation
 
 Always validate input at the boundary using Zod schemas:
@@ -413,6 +438,8 @@ Before deploying to production:
 - [ ] Enable HTTPS (use a reverse proxy like Traefik or Nginx)
 - [ ] Restrict CORS origins to your domain
 - [ ] Configure rate limiting appropriate for your traffic
+- [ ] Behind a proxy, configure `ADDRESS_HEADER`/`XFF_DEPTH` or `trustedProxy`
+- [ ] List every signed-in area in `authenticatedRoutes`
 - [ ] Remove or firewall admin/service host ports (`SOKETI_PORT`, `MEILI_PORT`, `RUSTFS_CONSOLE_PORT`)
 - [ ] Review exposed Docker ports — only intentionally public app/realtime endpoints should be reachable
 - [ ] Set up log rotation to prevent disk exhaustion
@@ -423,4 +450,4 @@ Before deploying to production:
 
 ## Reporting Vulnerabilities
 
-If you discover a security vulnerability in Svelar, please report it responsibly by opening a private issue on GitHub. Do not disclose security issues publicly until a fix is available.
+If you discover a security vulnerability in Svelar, please report it privately with **Report a vulnerability** in the [Security tab](https://github.com/beeblock/svelar/security) of the GitHub repository. Do not disclose security issues publicly until a fix is available.

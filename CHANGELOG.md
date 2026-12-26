@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Security release. Updating the package does not change code already generated in your app: follow [Fixes for Existing Apps](https://github.com/beeblock/svelar/blob/main/docs/30-security.md#fixes-for-existing-apps), starting with team management.
+
+### Security
+
+- Generated team actions require a team owner or admin. Any signed-in member could promote themselves, and outsiders could change a team by its ID.
+- Path rules for signatures, CSRF, provider authentication and throttling use the decoded route, so escaped URLs such as `/api/p%61rtner` no longer avoid them.
+- JWT `expiresIn` accepts durations such as `'24h'`, which previously created tokens that never expired. Tokens without a valid expiry are rejected.
+- Changing a password ends that user's sessions and access tokens. Password resets already revoked refresh tokens.
+- API keys in generated apps are limited to their abilities and cannot create or revoke keys.
+- `orderBy()` direction, `limit()`, `offset()` and `paginate()` reject values that are not valid instead of compiling them into SQL.
+- Outgoing webhooks refuse private network addresses and do not follow redirects.
+- HTML email templates escape `{{variable}}`.
+- Upload allowlists check file content and active extensions, not only the type declared by the client.
+- Route parameters take precedence over body and query values in `FormRequest`.
+- A middleware that returns nothing without calling `next()` stops the request instead of letting it through. Forgetting to return `next()` no longer runs the request twice.
+- Channel authorization requires an explicit `true` or member object.
+- Generated password recovery and OTP API routes count successful requests towards their limit.
+
+### Changed
+
+These can require changes in your app:
+
+- `Broadcast.to(channel, userId)` throws with Pusher/Soketi, where it used to send to the whole channel. Use one private channel per user.
+- Webhooks to `localhost` or internal hosts need `allowPrivateNetwork: true`. Delivery no longer uses the global `fetch`, so tests that mocked it need a local server.
+- Email templates that inserted HTML through a variable need `{{{variable}}}`.
+- Existing API keys need `write` or `admin` to use the generated routes that require them, once you apply the fixes to your app.
+
+### Added
+
+- `createSvelarApp({ authenticatedRoutes, loginPath })` protects pages, data requests and form actions together.
+- `Teams.canManage()`, `Teams.canManageInvitation()`, `credentialAllows()`, `routedPathname()`, `setDefaultTrustedProxy()` and `auth.refreshSession()`.
+- `ThrottleMiddleware` `countAll`, and `Webhooks.dispatch()` with a `userId` scope.
+- `createSvelarApp({ trustedProxy })` applies to every limiter that does not set its own. Generated apps read `TRUSTED_PROXIES`.
+
 ## [0.8.3] - 2026-12-26
 
 ### Fixed

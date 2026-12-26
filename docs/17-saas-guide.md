@@ -402,6 +402,15 @@ const teams = await Teams.getUserTeams(user.id);
 
 Team slugs are made unique automatically. Roles are validated against the configured role list, invitation tokens can only be accepted once, and the `owner` role is reserved for the team owner.
 
+`Teams` methods do not check who is calling them. Verify the actor against the validated team before changing it:
+
+```typescript
+if (!await Teams.canManage(dto.teamId, user.id)) throw new AuthorizationError();            // owner or admin
+if (!await Teams.canManageInvitation(dto.invitationId, user.id)) throw new AuthorizationError();
+```
+
+The generated `TeamActions` do this. Apps generated up to 0.8.3 do not: see [Fixes for Existing Apps](./30-security.md#fixes-for-existing-apps).
+
 ### Team-Scoped Queries
 
 Filter data by team in your repositories:

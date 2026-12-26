@@ -216,9 +216,23 @@ The `+error.svelte` page handles all HTTP status codes with:
 
 ## Route Protection
 
+### authenticatedRoutes
+
+Protect whole areas in `src/hooks.server.ts`. The check runs before every page load, data request and form action:
+
+```typescript
+export const { handle, handleError } = createSvelarApp({
+  auth,
+  authenticatedRoutes: ['/dashboard', '/admin'],
+  loginPath: '/login', // default
+});
+```
+
+Signed-out visitors are redirected, and API keys receive a 403. Roles and ownership still need their own checks in each page or action.
+
 ### guardAuth()
 
-Protect entire route groups via `+layout.server.ts`:
+A guard in `+layout.server.ts` only controls the layout. Form actions run before it, page loads run in parallel with it, and SvelteKit can request page data without it. Use it for navigation, together with `authenticatedRoutes`:
 
 ```typescript
 // src/routes/dashboard/+layout.server.ts

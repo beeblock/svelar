@@ -165,6 +165,8 @@ export class CreatePostDto {
 }
 ```
 
+Input is merged from the query string, then the body, then route parameters. A route parameter always wins, so a body `id` cannot replace the one in the URL.
+
 ### Creating a FormRequest
 
 ```bash
