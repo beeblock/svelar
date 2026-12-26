@@ -6,7 +6,26 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { checkCpuBudget, smokeCandidate } from './npm-release-smoke.mjs';
-import { mysqlFixtureKey } from './release-smoke.mjs';
+import { mysqlFixtureKey, postgresFixtureQuery, smokeTestFlags } from './release-smoke.mjs';
+
+test('only disposable MySQL fixtures extend the schema setup deadline, not the test timeout', () => {
+  assert.deepEqual(smokeTestFlags({ db: 'mysql', ownedDatabase: true }), ['--maxWorkers=1', '--hookTimeout=90000']);
+  for (const target of [{ db: 'mysql' }, { db: 'sqlite' }, { db: 'postgres', ownedDatabase: true }]) {
+    assert.deepEqual(smokeTestFlags(target), ['--maxWorkers=1']);
+  }
+});
+
+test('Postgres readiness requires a real TCP query against the app database, including through PgBouncer', () => {
+  for (const [host, port, cmd] of [
+    ['127.0.0.1', '5432', postgresFixtureQuery()],
+    ['pool', '6432', postgresFixtureQuery('SELECT 1', 'pool', 6432)],
+  ]) {
+    assert.match(cmd[2], /PGPASSWORD="\$POSTGRES_PASSWORD".*exec psql "\$@"/);
+    for (const [flag, expected] of Object.entries({
+      '-h': host, '-p': port, '-U': 'svelar', '-d': 'svelar_db', '-v': 'ON_ERROR_STOP=1', '-c': 'SELECT 1',
+    })) assert.equal(cmd[cmd.indexOf(flag) + 1], expected);
+  }
+});
 
 test('only a trusted MySQL public PEM may cross the fixture environment boundary', () => {
   const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
