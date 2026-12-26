@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-26
+
 ### Fixed
 
 - Reuse one parameterized bulk insert plan per better-sqlite3 connection to bound native memory growth during repeated batches.
